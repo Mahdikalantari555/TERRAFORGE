@@ -178,9 +178,16 @@ def _secret_paths(worktree: Path) -> list[str]:
     return sorted(found)
 
 
+def _assert_branch_unchanged(worktree: Path, base: str, branch: str) -> None:
+    current = _git(worktree, "rev-parse", "HEAD").stdout.strip()
+    active = _git(worktree, "branch", "--show-current").stdout.strip()
+    if current != base or active != branch:
+        raise AgentRunError("Agent changed Git history or switched branches; agents must leave commits to the runtime.")
+
+
 def run_work_item(work_item_path: str | Path, provider: str, review_provider: str | None = None,
                   repo: str | Path = ".", dry_run: bool = False, max_repair_cycles: int = 3,
-                  timeout: int = 1800) -> dict[str, Any]:
+                  timeout: int = 1800, allow_host_verification: bool = False) -> dict[str, Any]:
     repo_root = Path(repo).resolve()
     top = Path(_git(repo_root, "rev-parse", "--show-toplevel").stdout.strip()).resolve()
     item_path = Path(work_item_path)
@@ -216,6 +223,9 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
                 "reviewer_command": preview_command(review_provider or provider, "Independently review the diff."),
                 "verification": data["verification"]}
 
+    if not allow_host_verification:
+        raise AgentRunError("Verification executes repository code on the host. Review the work item, then pass --allow-host-verification only for a trusted checkout or use an OS/container sandbox.")
+
     worktree.parent.mkdir(parents=True, exist_ok=True)
     _git(top, "worktree", "add", "-b", branch, str(worktree), head)
     _event(log, "run_started", work_item=data["id"], base=head, branch=branch, provider=provider, review_provider=review_provider or provider)
@@ -223,6 +233,7 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
         item_text = json.dumps(data, indent=2, ensure_ascii=False)
         implementation_task = f"Implement this work item completely. Do not commit or push. Add tests and docs.\n\nWORK ITEM:\n{item_text}"
         _invoke(provider, _prompt(worktree, "implementer", implementation_task), worktree, log, "implementer", timeout)
+        _assert_branch_unchanged(worktree, head, branch)
         review_provider = review_provider or provider
         review_path = worktree / ".terraforge-agent" / "review.json"
         for cycle in range(max_repair_cycles + 1):
@@ -234,6 +245,7 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
                     raise AgentRunError(f"Verification still fails after {cycle} repair cycles; inspect {log_dir}")
                 repair_task = "Fix only the verification failures below. Preserve tests and acceptance criteria; do not suppress failures.\n" + json.dumps(failed, indent=2)
                 _invoke(provider, _prompt(worktree, "implementer", repair_task), worktree, log, f"repair-{cycle+1}", timeout)
+                _assert_branch_unchanged(worktree, head, branch)
                 continue
 
             review_path.parent.mkdir(parents=True, exist_ok=True)
@@ -245,6 +257,7 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
                 "Use revise for any blocking or major issue.\n\nWORK ITEM:\n" + item_text
             )
             _invoke(review_provider, _prompt(worktree, "reviewer", review_task, review_path), worktree, log, f"review-{cycle+1}", timeout)
+            _assert_branch_unchanged(worktree, head, branch)
             if not review_path.is_file():
                 raise AgentRunError("Reviewer did not create .terraforge-agent/review.json; refusing acceptance.")
             review = json.loads(review_path.read_text(encoding="utf-8"))
@@ -258,6 +271,7 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
                 raise AgentRunError("Independent review still requests changes after the repair limit.")
             repair_task = "Resolve the review findings below. Do not alter acceptance criteria or weaken tests.\n" + json.dumps(review, indent=2)
             _invoke(provider, _prompt(worktree, "implementer", repair_task), worktree, log, f"review-repair-{cycle+1}", timeout)
+            _assert_branch_unchanged(worktree, head, branch)
         else:
             raise AgentRunError("Repair loop exhausted without approval.")
 
