@@ -51,13 +51,14 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-repair-cycles", type=int, default=3)
     run.add_argument("--timeout", type=int, default=1800)
     run.add_argument("--dry-run", action="store_true")
+    run.add_argument("--allow-host-verification", action="store_true", help="Explicitly allow verification commands to execute repository code on the host")
     args = parser.parse_args(argv)
     if args.command == "list":
         return _list()
     if args.command == "doctor":
         return _doctor()
     try:
-        result = run_work_item(args.work_item, args.provider, args.review_provider, args.repo, args.dry_run, args.max_repair_cycles, args.timeout)
+        result = run_work_item(args.work_item, args.provider, args.review_provider, args.repo, args.dry_run, args.max_repair_cycles, args.timeout, args.allow_host_verification)
     except (AgentRunError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
