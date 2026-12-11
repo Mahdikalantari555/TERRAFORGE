@@ -1,65 +1,67 @@
 # TERRAFORGE
 
-**A reproducible experiment engine for spatial complex systems and synthetic Earth observation.**
+**A reproducible laboratory for synthetic worlds, spatial complex systems, and synthetic Earth observation.**
 
-TERRAFORGE is a data-independent, CPU-first open-source library for building spatial worlds, simulating coupled processes, generating sensor-like Earth-observation (EO) measurements, and evaluating experiments with explicit ground truth.
+TERRAFORGE is a data-independent, CPU-first scientific library for constructing spatial worlds, simulating coupled processes, observing them through virtual sensors, and evaluating algorithms against explicit ground truth.
 
-It is both:
-- **A spatial complex-systems laboratory** — diffusion, transport, local interactions, disturbances, feedback, and coupled processes.
-- **An EO synthesis toolkit** — latent geophysical/biophysical state to multispectral observations, masks, metadata, and traceable labels.
+It combines:
+- **WorldFoundry** — procedural terrain, land cover, parcels, objects, and initial conditions.
+- **ProcessForge** — coupled spatial processes, events, forcing, and time evolution.
+- **ObservationForge** — synthetic optical, radar, and other sensor measurements.
+- **DataForge** — datasets, labels, masks, splits, and provenance.
+- **ExperimentForge** — deterministic experiments, sweeps, counterfactuals, and reports.
+- **EvidenceForge** — numerical verification, fidelity metrics, and benchmarks.
+- **NativeForge** — optional Rust acceleration with Python reference behavior.
 
-The library does not require satellite archives, credentials, cloud services, or GPU hardware to run its examples.
-
-## Design principles
-
-1. Reproducibility: every experiment has an explicit seed and serializable configuration.
-2. Separation of world and observation: process state is never confused with sensor measurements.
-3. Ground-truth provenance: labels originate from simulated latent state, not from corrupted imagery.
-4. CPU-first: fast procedural baselines before neural generators.
-5. Polyglot by evidence: Python for research ergonomics; Rust for profiled computational kernels. Native acceleration is optional, never required for basic use.
-6. Scientific honesty: toy models are identified as toy models; sensor equivalence requires independent validation.
-
-## Planned architecture
-
-~~~text
-Experiment API
-  ├── Spatial World (grid, fields, geometry, metadata)
-  ├── Process Engine (time, coupling, events, boundary conditions)
-  │     ├── Agricultural growth / water / stress
-  │     └── Generic diffusion / transport / interaction
-  ├── Observation Engine
-  │     ├── Multispectral optical baseline
-  │     ├── Cloud / shadow / missingness
-  │     └── Future SAR and sensor-specific physics
-  ├── Synthetic data + truth provenance
-  └── Validation, metrics, benchmarks, exporters
-
-Python SDK ───────── Rust kernels (optional)
-~~~
-
-## Status
-
-This is an early research-software release. The initial implementation focuses on a stable experiment contract, reference spatial processes, and transparent synthetic multispectral observations. It is **not yet** a calibrated Sentinel-2/Landsat/Sentinel-1 simulator, nor a validated crop model.
-
-See [ROADMAP.md](ROADMAP.md), [SCIENTIFIC_VALIDATION.md](docs/SCIENTIFIC_VALIDATION.md), and [CONTRIBUTING.md](CONTRIBUTING.md).
+The long-term ambition is a synthetic Earth and complex-systems laboratory. The development strategy is incremental: every milestone must deliver a usable end-to-end workflow rather than only infrastructure.
 
 ## Quick start
 
-~~~bash
+```bash
 python -m pip install -e '.[test]'
 pytest -q
 terraforge demo --seed 7 --steps 24 --size 48
 terraforge diffusion --seed 7 --steps 24 --size 48
-~~~
+```
+
+## Principles
+
+1. Latent world truth is separate from sensor observations.
+2. Procedural and physical baselines precede learned generation.
+3. CPU-only workflows remain first-class; GPU support is optional.
+4. Python is the research API; Rust is used where profiling justifies it.
+5. Every experiment is reproducible and carries provenance.
+6. Scientific maturity is declared per model and supported by evidence.
+7. Every release is independently useful.
+
+## Project status
+
+TERRAFORGE is early-stage research software. Current reference processes and sensor outputs are deliberately transparent prototypes, not validated operational models or calibrated Sentinel/Landsat/SAR simulators. See the scientific modeling policy before interpreting outputs.
+
+## Documentation
+
+- [Product vision and charter](docs/PRODUCT_VISION.md)
+- [System architecture](docs/ARCHITECTURE.md)
+- [Complete feature catalogue](docs/FEATURE_CATALOG.md)
+- [Incremental development plan](docs/DEVELOPMENT_PLAN.md)
+- [Scientific modeling and fidelity policy](docs/SCIENTIFIC_MODELING.md)
+- [Data model and provenance](docs/DATA_AND_PROVENANCE.md)
+- [Validation and benchmark protocol](docs/VALIDATION_AND_BENCHMARKS.md)
+- [Performance and Rust strategy](docs/PERFORMANCE_AND_NATIVE.md)
+- [Extensions and interactive lab](docs/EXTENSIONS_AND_LAB.md)
+- [Reference scenarios](docs/SCENARIOS.md)
+- [Release gates](docs/RELEASE_GATES.md)
+- [Roadmap](ROADMAP.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## Optional Rust kernel
 
-The Rust crate is independently testable and is intended for performance-critical numerical kernels. It does not change the Python installation path.
-
-~~~bash
+```bash
 cd rust/terraforge-kernels
 cargo test --release
-~~~
+```
+
+The Rust crate is independently testable. Core Python workflows do not require Rust compilation.
 
 ## License
 

@@ -1,39 +1,98 @@
-# Roadmap
+# TERRAFORGE Roadmap
 
-## v0.1 — research foundation
+The roadmap is organized around user-visible, independently useful releases. Feature status is not inferred from this roadmap alone; implementation and CI must be checked before claiming completion.
+
+## Current baseline — 0.1 research foundation
 - [x] Deterministic experiment runner and seed ownership.
 - [x] Aligned spatial state contract.
-- [x] Agricultural growth and generic diffusion reference processes.
+- [x] Reference agricultural growth and generic diffusion processes.
 - [x] Transparent six-band synthetic optical observation baseline.
-- [x] Optional Rust diffusion kernel and CPU CI.
-- [ ] Configuration manifests and result serialization.
+- [x] Optional standalone Rust diffusion kernel.
+- [x] Python/Rust CI workflow.
+- [ ] Portable experiment manifest and result serialization.
+- [ ] Clean-environment packaging verification and full quick-start smoke test.
 
-## v0.2 — coupled spatial systems
-- [ ] Explicit process graph and named state exchange.
-- [ ] Event scheduler, boundary conditions, disturbances and forcing fields.
-- [ ] Grid metadata: affine transform, CRS, resolution and nodata semantics.
-- [ ] Property-based tests and performance/memory benchmarks.
+## 0.2 — Portable experiments
+**User outcome:** save, share, validate, and rerun experiments from a manifest.
+- [ ] Versioned JSON/YAML schema.
+- [ ] Named independent random streams.
+- [ ] Result and artifact serialization.
+- [ ] CLI validate/run/inspect/export commands.
+- [ ] End-to-end manifest-only tutorial.
 
-## v0.3 — Earth-observation realism
-- [ ] Sensor response functions and sensor configuration registry.
-- [ ] Surface reflectance, illumination, atmosphere, BRDF and spatial response.
-- [ ] Cloud, shadow, QA and missing-observation models.
-- [ ] Sentinel-2/Landsat-like presets, then SAR observation physics.
-- [ ] GeoTIFF/COG, Zarr, NetCDF, STAC and GeoParquet adapters.
+## 0.3 — Coupled process laboratory
+**User outcome:** simulate interacting processes with explicit dependencies.
+- [ ] Process protocol and dependency graph.
+- [ ] Scheduler with deterministic execution order.
+- [ ] Event queue, forcing fields, and boundary strategies.
+- [ ] Coupled rainfall → soil water → vegetation example.
+- [ ] Stability and balance diagnostics.
 
-## v0.4 — synthetic data science
-- [ ] Procedural terrain, fields, land-cover and object generation.
-- [ ] Label provenance and scenario/domain randomization.
-- [ ] Spectral, spatial, temporal and task-based fidelity metrics.
-- [ ] Public benchmark scenarios and reproducible baselines.
+## 0.4 — Spatial world builder
+**User outcome:** create interpretable synthetic landscapes and objects.
+- [ ] Grid metadata: resolution, affine transform, CRS, nodata, pixel semantics.
+- [ ] Procedural terrain, land-cover mosaics, and soil fields.
+- [ ] Irregular parcels and object geometry.
+- [ ] Rasterization and spatial masks.
+- [ ] Optional geospatial export and landscape tutorial.
 
-## v0.5 — accelerated generation
-- [ ] Profile Python kernels; optimize only demonstrated bottlenecks in Rust.
-- [ ] Optional Python-Rust bindings after API and kernel contracts stabilize.
-- [ ] CPU benchmarks for procedural, VAE and tiny conditional GAN generators.
-- [ ] Publish throughput, memory, diversity and fidelity reports.
+## 0.5 — Observation and dataset factory
+**User outcome:** generate a multi-date synthetic EO dataset with known truth.
+- [ ] Sensor registry and response-function contract.
+- [ ] Documented optical reflectance and illumination reference models.
+- [ ] Acquisition schedules and spatial response.
+- [ ] Clouds, shadows, noise, quality masks, and missingness.
+- [ ] Truth/observation separation and label provenance.
+- [ ] Complete dataset package and dataset card.
 
-## v1.0 — stable library
-- [ ] Stable public API, semantic versioning and migration policy.
-- [ ] Complete docs, tutorials, API reference and examples.
-- [ ] Independent scientific validation and release checklist.
+## 0.6 — Scenario and benchmark factory
+**User outcome:** generate controlled scenario families and evaluate methods fairly.
+- [ ] Domain randomization and scenario templates.
+- [ ] Counterfactual paired scenarios.
+- [ ] Spatial-, temporal-, region-, and scenario-held-out splits.
+- [ ] Fidelity, diversity, and task-based metrics.
+- [ ] Baselines, uncertainty intervals, and benchmark reports.
+
+## 0.7 — Scientific process portfolio
+**User outcome:** access documented, composable reference models.
+- [ ] Hydrology and soil-water balance.
+- [ ] Vegetation growth and phenology.
+- [ ] Energy/heat transfer.
+- [ ] Reaction-diffusion and transport.
+- [ ] Optional fire, erosion, and urban-growth modules.
+- [ ] Model cards, units, validity ranges, and numerical diagnostics.
+
+## 0.8 — Native acceleration
+**User outcome:** run larger workloads efficiently on CPUs.
+- [ ] Profile end-to-end reference workloads.
+- [ ] Port selected bottlenecks to Rust.
+- [ ] Python/native parity tests and benchmarks.
+- [ ] Optional PyO3/maturin bindings.
+- [ ] Chunked execution and memory profiling.
+
+## 0.9 — Generative extensions
+**User outcome:** evaluate learned generators against strong non-neural baselines.
+- [ ] Optional ML dependency extra.
+- [ ] CPU-sized VAE or conditional GAN experiment.
+- [ ] Held-out scenario and diversity evaluation.
+- [ ] Physical-constraint and task-utility metrics.
+- [ ] Diffusion research prototype only if compute and evidence justify it.
+
+## 0.10 — Interactive laboratory
+**User outcome:** create, inspect, compare, and export experiments visually.
+- [ ] World/layer/time viewer.
+- [ ] Parameter editor and process graph inspector.
+- [ ] Scenario and counterfactual comparison.
+- [ ] Truth/observation inspection and diagnostics.
+- [ ] Manifest export and reproducible CLI execution.
+
+## 1.0 — Stable scientific library
+- [ ] Stable public API and configuration schema.
+- [ ] Semantic versioning and migration policy.
+- [ ] Complete API reference, tutorials, examples, and benchmark suite.
+- [ ] Packaging, security, dependency, and performance review.
+- [ ] Independent validation for all published scientific claims.
+- [ ] Reproducible release artifacts and governance process.
+
+## Cross-cutting requirements
+Every milestone includes tests, runnable examples, documented assumptions, resource expectations, provenance, and a release note. No feature is considered complete merely because its interface or placeholder exists.
