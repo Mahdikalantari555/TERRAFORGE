@@ -4,7 +4,7 @@
 /// One explicit 2-D diffusion step with edge-replicated boundaries.
 /// Returns a new row-major field. Stability for this stencil requires alpha <= 0.25.
 pub fn diffuse_2d(input: &[f64], width: usize, height: usize, alpha: f64, decay: f64) -> Result<Vec<f64>, &'static str> {
-    if width < 2 || height < 2 || input.len() != width * height { return Err("invalid dimensions or input length"); }
+    if width < 2 || height < 2 || width.checked_mul(height) != Some(input.len()) { return Err("invalid dimensions or input length"); }
     if !(0.0..=0.25).contains(&alpha) || !(0.0..=1.0).contains(&decay) { return Err("unstable diffusion or invalid decay"); }
     if input.iter().any(|v| !v.is_finite()) { return Err("input contains non-finite values"); }
     let mut out = vec![0.0; input.len()];
@@ -34,5 +34,7 @@ mod tests {
         assert!(b.iter().filter(|v| **v > 0.0).count() > 1);
     }
     #[test]
-    fn rejects_unstable_step() { assert!(diffuse_2d(&[0.0; 4],2,2,.3,0.0).is_err()); }
+    fn rejects_unstable_step() { assert!(diffuse_2d(&[0.0; 4], 2, 2, 0.3, 0.0).is_err()); }
+    #[test]
+    fn rejects_non_finite_input() { assert!(diffuse_2d(&[f64::NAN; 4], 2, 2, 0.1, 0.0).is_err()); }
 }
