@@ -73,7 +73,7 @@ def test_dry_run_creates_plan_without_changing_git_state(tmp_path):
 
 
 
-def test_mock_provider_runs_pipeline_and_creates_one_commit(tmp_path, monkeypatch):
+def test_mock_provider_runs_pipeline_and_creates_one_commit(tmp_path, tmp_path_factory, monkeypatch):
     subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
     subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=tmp_path, check=True)
     subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
@@ -99,8 +99,7 @@ def test_mock_provider_runs_pipeline_and_creates_one_commit(tmp_path, monkeypatc
     subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-qm", "initial fixture"], cwd=tmp_path, check=True)
 
-    fake_bin = tmp_path / "fake-bin"
-    fake_bin.mkdir()
+    fake_bin = tmp_path_factory.mktemp("fake-agent-bin")
     fake_provider = fake_bin / "codex"
     fake_provider.write_text(
         "#!/usr/bin/env python3\n"
