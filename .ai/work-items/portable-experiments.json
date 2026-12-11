@@ -7,7 +7,9 @@
   "owner_role": "implementer",
   "goal": "Allow users to describe, validate, save, and reproduce a small TERRAFORGE experiment from a versioned portable manifest.",
   "roadmap": "0.2 Portable experiments",
-  "dependencies": ["TF-001 baseline"],
+  "dependencies": [
+    "TF-001 baseline"
+  ],
   "scope": [
     "Define a versioned JSON manifest contract for the currently supported experiment primitives.",
     "Validate required fields, types, supported model identifiers, and invalid configurations with actionable errors.",
@@ -46,3 +48,4 @@
   ],
   "evidence": [],
   "notes": "Initial queued milestone. Confirm exact current Experiment API before implementation; do not assume future architecture is already implemented."
+}

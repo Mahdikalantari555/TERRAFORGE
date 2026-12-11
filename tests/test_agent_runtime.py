@@ -58,6 +58,8 @@ def test_dry_run_creates_plan_without_changing_git_state(tmp_path):
     }
     item_path = tmp_path / "work-item.json"
     item_path.write_text(json.dumps(item))
+    subprocess.run(["git", "add", "work-item.json"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "add work item"], cwd=tmp_path, check=True)
     before = subprocess.check_output(["git", "status", "--porcelain"], cwd=tmp_path, text=True)
     result = run_work_item(item_path, "codex", repo=tmp_path, dry_run=True)
     after = subprocess.check_output(["git", "status", "--porcelain"], cwd=tmp_path, text=True)

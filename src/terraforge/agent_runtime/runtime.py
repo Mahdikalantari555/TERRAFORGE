@@ -20,9 +20,9 @@ class AgentRunError(RuntimeError):
 SAFE_COMMAND_PREFIXES = (
     ("python", "-m", "pytest"),
     ("python", "-m", "terraforge.cli"),
-    ("python", "scripts", "validate_ai_work_item.py"),
-    ("python", "scripts", "validate_agent_skills.py"),
-    ("python", "scripts", "terraforge_agents.py", "list"),
+    ("python", "scripts/validate_ai_work_item.py"),
+    ("python", "scripts/validate_agent_skills.py"),
+    ("python", "scripts/terraforge_agents.py", "list"),
     ("cargo", "test"),
 )
 FORBIDDEN_TOKENS = {";", "&&", "||", "|", ">", ">>", "<", "$(", "`"}
