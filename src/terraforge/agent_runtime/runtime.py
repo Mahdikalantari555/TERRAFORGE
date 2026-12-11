@@ -88,6 +88,8 @@ def validate_review_report(report: Any) -> list[str]:
             for key in ("severity", "file", "description", "suggested_fix"):
                 if not isinstance(finding.get(key), str) or not finding[key].strip():
                     errors.append(f"findings[{index}].{key} must be a non-empty string")
+            if finding.get("severity") not in {"blocking", "major", "minor", "info"}:
+                errors.append(f"findings[{index}].severity must be blocking, major, minor, or info")
         if any(isinstance(f, dict) and f.get("severity") in {"blocking", "major"} for f in findings) and report.get("decision") == "approve":
             errors.append("blocking/major findings cannot be approved")
     return errors
@@ -160,9 +162,20 @@ def _run_verification(worktree: Path, commands: list[str], log: Path) -> list[di
 
 
 def _changed_paths(worktree: Path) -> list[str]:
-    tracked = _git(worktree, "diff", "--name-only").stdout.splitlines()
+    tracked = _git(worktree, "diff", "HEAD", "--name-only").stdout.splitlines()
     untracked = _git(worktree, "ls-files", "--others", "--exclude-standard").stdout.splitlines()
     return sorted(set(tracked + untracked))
+
+
+def _secret_paths(worktree: Path) -> list[str]:
+    found: list[str] = []
+    for current, directories, filenames in os.walk(worktree, followlinks=False):
+        directories[:] = [name for name in directories if name not in {".git", ".terraforge-agent", "__pycache__", ".pytest_cache", ".venv"}]
+        for filename in filenames:
+            path = (Path(current) / filename).relative_to(worktree).as_posix()
+            if SECRET_NAME.search(path):
+                found.append(path)
+    return sorted(found)
 
 
 def run_work_item(work_item_path: str | Path, provider: str, review_provider: str | None = None,
@@ -249,7 +262,7 @@ def run_work_item(work_item_path: str | Path, provider: str, review_provider: st
             raise AgentRunError("Repair loop exhausted without approval.")
 
         changed = _changed_paths(worktree)
-        unsafe = [path for path in changed if SECRET_NAME.search(path.replace("\\", "/"))]
+        unsafe = _secret_paths(worktree)
         if unsafe:
             raise AgentRunError("Potential secret-bearing paths detected; refusing to stage: " + ", ".join(unsafe))
         if not changed:

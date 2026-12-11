@@ -14,7 +14,7 @@ TERRAFORGE uses a provider-neutral agent workflow with the open Agent Skills fol
 
 `INTAKE → SPECIFY → IMPLEMENT → VERIFY → REVIEW → REPAIR (≤3) → COMMIT → HANDOFF`
 
-The runtime creates an isolated Git worktree and branch per work item. The implementer and reviewer run as separate provider processes. The runtime executes an allowlisted verification command set itself, validates the review report, performs a whitespace check, and creates one coherent local commit. It never pushes, opens/merges a PR, publishes a package, or changes GitHub settings.
+The runtime creates an isolated Git worktree and branch per work item. The implementer and reviewer run as separate provider processes. The runtime executes an allowlisted verification command set itself, validates the review report, performs a whitespace check, and creates one coherent local commit. Host-side verification executes repository code, so live runs require the explicit `--allow-host-verification` acknowledgement; use an OS/container sandbox for untrusted code. It never pushes, opens/merges a PR, publishes a package, or changes GitHub settings.
 
 ## Providers
 
@@ -28,7 +28,7 @@ The runtime uses argument arrays and `subprocess` without a shell. Provider outp
 
 ## Autonomy and hard boundaries
 
-Autonomous execution applies to scoped work on a new branch/worktree. The runtime requires a clean starting tree, rejects branch collisions, limits verification commands, caps repair cycles, and leaves the branch/worktree for inspection. No auto-merge, push, release, deployment, secret access, repository permission changes, or weakening of tests/security controls.
+Autonomous execution applies to scoped work on a new branch/worktree. The runtime requires a clean starting tree, rejects branch collisions, limits verification commands, caps repair cycles, checks that agents do not create commits or switch branches, and leaves the branch/worktree for inspection. A live run requires `--allow-host-verification` because tests execute on the host. No auto-merge, push, release, deployment, secret access, repository permission changes, or weakening of tests/security controls.
 
 R2 changes can be implemented and reviewed on a branch but require maintainer approval before integration. R3 actions remain prohibited without explicit authorization. A provider CLI may have broader local permissions than this runtime; use OS/container sandboxing for stronger isolation.
 
@@ -42,6 +42,6 @@ ORCINUS (`DnsQueen/orcinus-skills`) was inspected as requested. Its useful patte
 
 - Runtime is a local sequential pipeline, not a distributed scheduler or multi-machine agent swarm.
 - Implementer and reviewer can use different providers, but independence is strongest when they use different models/sessions.
-- The runtime does not merge or push. It creates a local commit in the isolated worktree.
+- The runtime does not merge or push. It creates a local commit in the isolated worktree. Host verification is an explicit opt-in and is not a substitute for OS/container isolation.
 - Evidence logs prove which commands the runtime observed and their exit codes; they do not prove scientific validity or that a model's claims are true.
 - Human review remains mandatory for R2/R3 integration and all publication.

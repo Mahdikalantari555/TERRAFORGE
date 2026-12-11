@@ -63,6 +63,8 @@ TERRAFORGE is early-stage research software. Current reference processes and sen
 terraforge-agents list
 terraforge-agents doctor
 terraforge-agents run .ai/work-items/portable-experiments.json --provider codex --dry-run
+# Live execution: review the work item first, then explicitly allow host-side tests
+terraforge-agents run .ai/work-items/portable-experiments.json --provider codex --allow-host-verification
 ```
 
 The runtime uses local Codex, OpenCode, or Claude Code CLI installations. It creates an isolated worktree, runs allowlisted verification, requests an independent review, and prepares one local commit. It never pushes or merges. See [the runtime guide](docs/AGENT_STACK_AND_SKILLS.md) before the first live run.

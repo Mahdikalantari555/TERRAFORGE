@@ -11,6 +11,9 @@ from .runtime import AgentRunError, run_work_item
 
 
 def _root() -> Path:
+    for candidate in (Path.cwd(), *Path.cwd().parents):
+        if (candidate / ".ai/AGENT_REGISTRY.json").is_file() and (candidate / ".agents/skills").is_dir():
+            return candidate
     return Path(__file__).resolve().parents[3]
 
 

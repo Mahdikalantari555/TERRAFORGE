@@ -7,7 +7,9 @@
   "owner_role": "orchestrator",
   "goal": "Provide a local, provider-neutral agent pipeline that safely executes a scoped work item in an isolated Git worktree, verifies it, obtains independent review, and records a coherent commit without pushing or merging.",
   "roadmap": "AI engineering infrastructure",
-  "dependencies": ["Existing AI operating model and work-item validator"],
+  "dependencies": [
+    "Existing AI operating model and work-item validator"
+  ],
   "scope": [
     "Add provider adapters for Codex CLI, OpenCode CLI, and Claude Code CLI using argument arrays and no shell.",
     "Add a local sequential orchestrator with isolated worktrees, bounded retries, runtime-executed allowlisted verification commands, review-report validation, and JSONL run evidence.",
@@ -30,7 +32,8 @@
     "A review report with blocking/major findings cannot be accepted; missing or malformed review evidence fails closed.",
     "Successful run creates one coherent local commit on an ai/ branch and never pushes or merges.",
     "Unit tests cover provider commands, work-item parsing, command policy, report validation, and retry bounds without invoking paid model APIs.",
-    "Agent Skills validate against the required name/description frontmatter and all files include appropriate provenance."
+    "Agent Skills validate against the required name/description frontmatter and all files include appropriate provenance.",
+    "A live run requires explicit acknowledgement that verification executes repository code on the host."
   ],
   "verification": [
     "python -m pytest -q",
@@ -50,5 +53,5 @@
     "Any request to push, merge, publish, deploy, access secrets, or change GitHub settings."
   ],
   "evidence": [],
-  "notes": "Implementation is a local MVP. Model-provider calls and authenticated live runs must be tested by the maintainer after installing and authenticating a CLI. No provider credentials are stored in the repository."
+  "notes": "Implementation is a local MVP. Model-provider calls and authenticated live runs must be tested by the maintainer after installing and authenticating a CLI. No provider credentials are stored in the repository. Host-side verification is opt-in via --allow-host-verification; use a container or disposable VM for untrusted work."
 }

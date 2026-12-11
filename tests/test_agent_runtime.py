@@ -1,9 +1,11 @@
 import json
 import subprocess
+
+import pytest
 from pathlib import Path
 
 from terraforge.agent_runtime.providers import build_command
-from terraforge.agent_runtime.runtime import run_work_item, validate_review_report, validate_verification_command, validate_work_item
+from terraforge.agent_runtime.runtime import AgentRunError, run_work_item, validate_review_report, validate_verification_command, validate_work_item
 
 
 def test_provider_commands_use_documented_noninteractive_modes(monkeypatch):
@@ -62,3 +64,6 @@ def test_dry_run_creates_plan_without_changing_git_state(tmp_path):
     assert result["dry_run"] is True
     assert result["implementer_command"][:5] == ["codex", "exec", "--json", "--sandbox", "workspace-write"]
     assert before == after == ""
+    with pytest.raises(AgentRunError, match="Verification executes repository code on the host"):
+        run_work_item(item_path, "codex", repo=tmp_path)
+    assert not (tmp_path / ".terraforge/worktrees/DRY-01").exists()
