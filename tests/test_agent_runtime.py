@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 
 import pytest
@@ -69,3 +70,59 @@ def test_dry_run_creates_plan_without_changing_git_state(tmp_path):
     with pytest.raises(AgentRunError, match="Verification executes repository code on the host"):
         run_work_item(item_path, "codex", repo=tmp_path)
     assert not (tmp_path / ".terraforge/worktrees/DRY-01").exists()
+
+
+
+def test_mock_provider_runs_pipeline_and_creates_one_commit(tmp_path, monkeypatch):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.invalid"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
+
+    (tmp_path / "README.md").write_text("initial\n")
+    (tmp_path / ".gitignore").write_text(".terraforge/\n.terraforge-agent/\n")
+    (tmp_path / ".ai/agents").mkdir(parents=True)
+    (tmp_path / ".ai/agents/implementer.md").write_text("Implement the scoped task.\n")
+    (tmp_path / ".ai/agents/reviewer.md").write_text("Review the actual diff.\n")
+    (tmp_path / ".agents/skills/example").mkdir(parents=True)
+    (tmp_path / ".agents/skills/example/SKILL.md").write_text("---\nname: example\ndescription: Test skill.\n---\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_dummy.py").write_text("def test_fixture():\n    assert 2 + 2 == 4\n")
+    item = {
+        "id": "TST-01", "title": "Test agent runtime", "status": "ready", "priority": "P1", "risk": "R0",
+        "goal": "Exercise the runtime end to end", "scope": ["modify README"], "non_goals": [],
+        "acceptance_criteria": ["a local commit is created"], "verification": ["python -m pytest -q"]
+    }
+    item_path = tmp_path / ".ai/work-items/integration.json"
+    item_path.parent.mkdir(parents=True)
+    item_path.write_text(json.dumps(item))
+
+    subprocess.run(["git", "add", "--all"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-qm", "initial fixture"], cwd=tmp_path, check=True)
+
+    fake_bin = tmp_path / "fake-bin"
+    fake_bin.mkdir()
+    fake_provider = fake_bin / "codex"
+    fake_provider.write_text(
+        "#!/usr/bin/env python3\n"
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "prompt = sys.argv[-1]\n"
+        "if 'You are acting as the TERRAFORGE reviewer agent.' in prompt:\n"
+        "    report = Path('.terraforge-agent/review.json')\n"
+        "    report.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    report.write_text(json.dumps({'decision':'approve','summary':'Reviewed the diff.','findings':[]}))\n"
+        "else:\n"
+        "    Path('README.md').write_text('implemented')\n"
+    )
+    fake_provider.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fake_bin) + os.pathsep + os.environ.get("PATH", ""))
+
+    result = run_work_item(
+        item_path, "codex", repo=tmp_path, max_repair_cycles=0, timeout=30,
+        allow_host_verification=True,
+    )
+    assert result["accepted"] is True
+    assert result["review"]["decision"] == "approve"
+    assert result["changed_files"] == ["README.md"]
+    assert (Path(result["worktree"]) / "README.md").read_text() == "implemented"
+    assert subprocess.check_output(["git", "branch", "--show-current"], cwd=result["worktree"], text=True).strip() == result["branch"]
