@@ -79,7 +79,7 @@ def test_mock_provider_runs_pipeline_and_creates_one_commit(tmp_path, tmp_path_f
     subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True)
 
     (tmp_path / "README.md").write_text("initial\n")
-    (tmp_path / ".gitignore").write_text(".terraforge/\n.terraforge-agent/\n")
+    (tmp_path / ".gitignore").write_text(".terraforge/\n.terraforge-agent/\n__pycache__/\n.pytest_cache/\n")
     (tmp_path / ".ai/agents").mkdir(parents=True)
     (tmp_path / ".ai/agents/implementer.md").write_text("Implement the scoped task.\n")
     (tmp_path / ".ai/agents/reviewer.md").write_text("Review the actual diff.\n")
