@@ -1,0 +1,54 @@
+{
+  "id": "INFRA-002",
+  "title": "Local autonomous agent runtime, agent profiles, and portable skills",
+  "status": "in_progress",
+  "priority": "P0",
+  "risk": "R2",
+  "owner_role": "orchestrator",
+  "goal": "Provide a local, provider-neutral agent pipeline that safely executes a scoped work item in an isolated Git worktree, verifies it, obtains independent review, and records a coherent commit without pushing or merging.",
+  "roadmap": "AI engineering infrastructure",
+  "dependencies": ["Existing AI operating model and work-item validator"],
+  "scope": [
+    "Add provider adapters for Codex CLI, OpenCode CLI, and Claude Code CLI using argument arrays and no shell.",
+    "Add a local sequential orchestrator with isolated worktrees, bounded retries, runtime-executed allowlisted verification commands, review-report validation, and JSONL run evidence.",
+    "Add provider/agent/skill discovery and a dry-run mode.",
+    "Add provider-neutral agent profiles and portable Agent Skills for TERRAFORGE scientific software.",
+    "Document ORCINUS findings, adoption decisions, provider limitations, security boundaries, and local setup."
+  ],
+  "non_goals": [
+    "Automatic push, pull-request creation, merge, release, or deployment.",
+    "Unrestricted shell execution or automatic dependency installation.",
+    "A distributed scheduler, multi-machine swarm, or model-provider credential manager.",
+    "Wholesale copying of ORCINUS or its third-party bundled skills."
+  ],
+  "acceptance_criteria": [
+    "Runtime can list registered agents and skills without optional dependencies.",
+    "Doctor reports available provider executables and does not expose credentials.",
+    "Dry-run prints the isolated-worktree plan and exact provider command without modifying Git state.",
+    "Run refuses a dirty starting tree, an existing branch/worktree, invalid work items, and verification commands outside the allowlist.",
+    "Run executes implementation and review in separate provider processes, runs verification commands itself, and stops after the configured repair limit.",
+    "A review report with blocking/major findings cannot be accepted; missing or malformed review evidence fails closed.",
+    "Successful run creates one coherent local commit on an ai/ branch and never pushes or merges.",
+    "Unit tests cover provider commands, work-item parsing, command policy, report validation, and retry bounds without invoking paid model APIs.",
+    "Agent Skills validate against the required name/description frontmatter and all files include appropriate provenance."
+  ],
+  "verification": [
+    "python -m pytest -q",
+    "python scripts/validate_ai_work_item.py .ai/work-items/agent-runtime.json",
+    "python scripts/validate_agent_skills.py",
+    "python scripts/terraforge_agents.py list"
+  ],
+  "deliverables": [
+    "Provider adapters and local agent runtime",
+    "Agent profiles and portable skills",
+    "Skill validator and tests",
+    "Documentation and ORCINUS adoption review"
+  ],
+  "escalation": [
+    "Provider permission behavior differs from documented adapter assumptions.",
+    "A provider requires broader host permissions than the documented least-privilege model.",
+    "Any request to push, merge, publish, deploy, access secrets, or change GitHub settings."
+  ],
+  "evidence": [],
+  "notes": "Implementation is a local MVP. Model-provider calls and authenticated live runs must be tested by the maintainer after installing and authenticating a CLI. No provider credentials are stored in the repository."
+}

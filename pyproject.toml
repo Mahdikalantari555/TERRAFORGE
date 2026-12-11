@@ -17,6 +17,7 @@ geo = ["rasterio>=1.3", "pyproj>=3.6", "zarr>=2.18"]
 
 [project.scripts]
 terraforge = "terraforge.cli:main"
+terraforge-agents = "terraforge.agent_runtime.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

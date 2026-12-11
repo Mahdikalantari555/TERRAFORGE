@@ -121,6 +121,8 @@ Track a small dashboard per milestone:
 
 Do not use lines of code, number of agents, or raw commit count as success metrics.
 
-## 11. Current implementation boundary
+## 11. Runtime implementation boundary
 
-The repository currently contains the operating contract, role prompts, work-item format, and a validator. It does **not** yet contain a live multi-agent scheduler, model-provider credentials, automatic task delegation, or autonomous merge/release service. Those require a separately designed runtime and explicit provider/tool configuration. The documented workflow is usable now by manually assigning the role prompts to available coding agents.
+The repository now includes a local provider-neutral runtime, agent profiles, portable skills, and a work-item validator. The runtime can create an isolated Git worktree, invoke supported local provider CLIs, execute a restricted verification allowlist, request a separate reviewer process, record JSONL evidence, and create one local commit.
+
+It is not a distributed scheduler or a hosted multi-agent service. It does not push, open or merge PRs, publish releases, deploy, manage credentials, or change GitHub settings. Provider permission behavior must be checked locally; a CLI may have broader host access than this orchestrator. Human review remains mandatory for R2/R3 integration and all publication.

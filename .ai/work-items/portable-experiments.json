@@ -30,9 +30,8 @@
     "Documentation states limitations, resource expectations, and provenance fields."
   ],
   "verification": [
-    "python -m pip install -e '.[test]'",
-    "pytest -q",
-    "terraforge demo --seed 7 --steps 4 --size 12"
+    "python -m pytest -q",
+    "python -m terraforge.cli demo --seed 7 --steps 4 --size 12"
   ],
   "deliverables": [
     "Manifest schema and validation API",
@@ -47,4 +46,3 @@
   ],
   "evidence": [],
   "notes": "Initial queued milestone. Confirm exact current Experiment API before implementation; do not assume future architecture is already implemented."
-}

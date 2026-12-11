@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "default_orchestrator": "orchestrator",
+  "agents": [
+    {"name":"orchestrator","profile":".ai/agents/orchestrator.md","skills":["terraforge-orchestrator","terraforge-codebase-map"],"purpose":"Route work and manage lifecycle"},
+    {"name":"implementer","profile":".ai/agents/implementer.md","skills":["terraforge-implementation"],"purpose":"Implement bounded vertical slices"},
+    {"name":"qa-engineer","profile":".ai/agents/qa-engineer.md","skills":["terraforge-test-engineering"],"purpose":"Run and challenge verification"},
+    {"name":"reviewer","profile":".ai/agents/reviewer.md","skills":["terraforge-independent-review"],"purpose":"Independent code review"},
+    {"name":"scientific-reviewer","profile":".ai/agents/scientific-reviewer.md","skills":["terraforge-scientific-validation","terraforge-sensor-modeling"],"purpose":"Scientific and sensor-model review"},
+    {"name":"performance-reviewer","profile":".ai/agents/performance-reviewer.md","skills":["terraforge-performance"],"purpose":"Measured performance review"},
+    {"name":"security-reviewer","profile":".ai/agents/security-reviewer.md","skills":["terraforge-independent-review"],"purpose":"Security and trust-boundary review"},
+    {"name":"documentation-release","profile":".ai/agents/documentation-release.md","skills":["terraforge-implementation"],"purpose":"Documentation and release preparation"}
+  ]
+}
