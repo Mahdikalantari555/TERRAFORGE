@@ -58,7 +58,7 @@ def validate_verification_command(command: str) -> list[str]:
         return [f"invalid command syntax: {exc}"]
     if not tokens:
         return ["empty verification command"]
-    if any(token in FORBIDDEN_TOKENS or any(op in token for op in ("$(", "`", "\n", "\r")) for token in tokens):
+    if any(any(op in token for op in (";", "&&", "||", "|", ">", "<", "&", "$(", "`", "\n", "\r")) for token in tokens):
         return ["shell operators and substitutions are forbidden"]
     if not any(tuple(tokens[:len(prefix)]) == prefix for prefix in SAFE_COMMAND_PREFIXES):
         return ["command is outside the runtime allowlist"]
