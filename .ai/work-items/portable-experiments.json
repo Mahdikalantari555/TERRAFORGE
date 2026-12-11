@@ -1,0 +1,50 @@
+{
+  "id": "TF-002",
+  "title": "Portable experiment manifests and result serialization",
+  "status": "ready",
+  "priority": "P0",
+  "risk": "R1",
+  "owner_role": "implementer",
+  "goal": "Allow users to describe, validate, save, and reproduce a small TERRAFORGE experiment from a versioned portable manifest.",
+  "roadmap": "0.2 Portable experiments",
+  "dependencies": ["TF-001 baseline"],
+  "scope": [
+    "Define a versioned JSON manifest contract for the currently supported experiment primitives.",
+    "Validate required fields, types, supported model identifiers, and invalid configurations with actionable errors.",
+    "Serialize experiment configuration, results, metrics, and provenance without serializing executable Python objects.",
+    "Add CLI validate, run, inspect, and export commands only where they can be completed end-to-end.",
+    "Provide a manifest-only tutorial and deterministic round-trip tests."
+  ],
+  "non_goals": [
+    "Arbitrary Python object deserialization or pickle support.",
+    "Remote execution, cloud storage, or a distributed scheduler.",
+    "A general plugin marketplace or a premature workflow language."
+  ],
+  "acceptance_criteria": [
+    "A checked-in example manifest validates and runs from a clean installation.",
+    "Manifest schema has an explicit version and rejects unsupported versions clearly.",
+    "A saved result can be loaded as data and inspected without executing serialized code.",
+    "Repeated runs with the same manifest and seed produce equivalent documented outputs.",
+    "Invalid fields and unsupported model names produce actionable validation errors.",
+    "Tests cover valid, invalid, round-trip, and deterministic cases.",
+    "Documentation states limitations, resource expectations, and provenance fields."
+  ],
+  "verification": [
+    "python -m pip install -e '.[test]'",
+    "pytest -q",
+    "terraforge demo --seed 7 --steps 4 --size 12"
+  ],
+  "deliverables": [
+    "Manifest schema and validation API",
+    "Safe result serialization API",
+    "CLI workflow",
+    "Tests and example manifest",
+    "Tutorial and release note"
+  ],
+  "escalation": [
+    "Any breaking change to existing Experiment or SpatialState public APIs.",
+    "Any proposal to deserialize executable objects."
+  ],
+  "evidence": [],
+  "notes": "Initial queued milestone. Confirm exact current Experiment API before implementation; do not assume future architecture is already implemented."
+}
