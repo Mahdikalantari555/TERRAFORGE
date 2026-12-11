@@ -1,5 +1,7 @@
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,3 +38,14 @@ def test_invalid_status_is_rejected():
         "deliverables": ["code"], "escalation": [], "evidence": []
     }
     assert any(error.startswith("status:") for error in MODULE.validate(data))
+
+
+def test_validator_cli_accepts_both_checked_in_work_items():
+    root = Path(__file__).resolve().parents[1]
+    for name in ("portable-experiments.json", "agent-runtime.json"):
+        result = subprocess.run(
+            [sys.executable, str(root / "scripts/validate_ai_work_item.py"), str(root / ".ai/work-items" / name)],
+            cwd=root, capture_output=True, text=True, check=False,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert "OK:" in result.stdout

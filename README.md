@@ -51,8 +51,23 @@ TERRAFORGE is early-stage research software. Current reference processes and sen
 - [Extensions and interactive lab](docs/EXTENSIONS_AND_LAB.md)
 - [Reference scenarios](docs/SCENARIOS.md)
 - [Release gates](docs/RELEASE_GATES.md)
+- [AI engineering operating model](docs/AI_ENGINEERING_OPERATING_MODEL.md)
+- [Agent runtime and skills](docs/AGENT_STACK_AND_SKILLS.md)
+- [ORCINUS research and adoption decision](docs/ORCINUS_RESEARCH_NOTES.md)
 - [Roadmap](ROADMAP.md)
 - [Contributing](CONTRIBUTING.md)
+
+## Local AI agent runtime
+
+```bash
+terraforge-agents list
+terraforge-agents doctor
+terraforge-agents run .ai/work-items/portable-experiments.json --provider codex --dry-run
+# Live execution: review the work item first, then explicitly allow host-side tests
+terraforge-agents run .ai/work-items/portable-experiments.json --provider codex --allow-host-verification
+```
+
+The runtime uses local Codex, OpenCode, or Claude Code CLI installations. It creates an isolated worktree, runs allowlisted verification, requests an independent review, and prepares one local commit. It never pushes or merges. See [the runtime guide](docs/AGENT_STACK_AND_SKILLS.md) before the first live run.
 
 ## Optional Rust kernel
 

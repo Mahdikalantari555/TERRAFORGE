@@ -14,9 +14,10 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e '.[test]'
-      - run: python scripts/validate_ai_work_item.py .ai/work-items/portable-experiments.json
+      - run: python scripts/validate_agent_skills.py
       - run: pytest -q
       - run: terraforge demo --seed 7 --steps 4 --size 12
+      - run: terraforge-agents list
   rust:
     runs-on: ubuntu-latest
     steps:

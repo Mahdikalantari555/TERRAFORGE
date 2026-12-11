@@ -7,7 +7,9 @@
   "owner_role": "implementer",
   "goal": "Allow users to describe, validate, save, and reproduce a small TERRAFORGE experiment from a versioned portable manifest.",
   "roadmap": "0.2 Portable experiments",
-  "dependencies": ["TF-001 baseline"],
+  "dependencies": [
+    "TF-001 baseline"
+  ],
   "scope": [
     "Define a versioned JSON manifest contract for the currently supported experiment primitives.",
     "Validate required fields, types, supported model identifiers, and invalid configurations with actionable errors.",
@@ -30,9 +32,8 @@
     "Documentation states limitations, resource expectations, and provenance fields."
   ],
   "verification": [
-    "python -m pip install -e '.[test]'",
-    "pytest -q",
-    "terraforge demo --seed 7 --steps 4 --size 12"
+    "python -m pytest -q",
+    "python -m terraforge.cli demo --seed 7 --steps 4 --size 12"
   ],
   "deliverables": [
     "Manifest schema and validation API",
