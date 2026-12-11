@@ -1,0 +1,10 @@
+[package]
+name = "terraforge-kernels"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Small deterministic CPU kernels for TERRAFORGE spatial simulations"
+
+[lib]
+name = "terraforge_kernels"
+path = "src/lib.rs"
