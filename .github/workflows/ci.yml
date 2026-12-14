@@ -40,7 +40,7 @@ jobs:
       - name: Install physical and sensor dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install "numpy<2" setuptools wheel
+          python -m pip install "numpy<2" "setuptools<60" wheel
           python -m pip install --no-build-isolation pyprosail
           python -m pip install -e '.[test,synth-sensor]'
       - name: Download official Copernicus Sentinel-2 MSI SRF v5
