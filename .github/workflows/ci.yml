@@ -38,13 +38,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gfortran
       - name: Install physical and sensor dependencies
+        env:
+          PIP_RETRIES: "5"
+          PIP_DEFAULT_TIMEOUT: "120"
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "numpy<2" "setuptools<60" wheel
-          python -m pip install --no-build-isolation pyprosail
-          python -m pip install -e '.[test,synth-sensor]'
+          python -m pip install "numpy<2" "setuptools<60" wheel --retries 5 --timeout 120
+          python -m pip install --no-build-isolation pyprosail --retries 5 --timeout 120
+          python -m pip install -e '.[test,synth-sensor]' --retries 5 --timeout 120
       - name: Install CPU PyTorch for fine-tuning bridge test
-        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+        env:
+          PIP_RETRIES: "5"
+          PIP_DEFAULT_TIMEOUT: "120"
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu --retries 5 --timeout 120
       - name: Download official Copernicus Sentinel-2 MSI SRF v5
         run: |
           curl --fail --location --retry 3 \
