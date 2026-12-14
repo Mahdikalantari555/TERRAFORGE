@@ -1,6 +1,6 @@
 # Synth Module — Architecture Proposal and Implementation Plan
 
-**Status:** Proposed for review; implementation intentionally not started  
+**Status:** Architecture approved by the user; implementation in progress  
 **Target repository:** `Mahdikalantari555/TERRAFORGE`  
 **Branch:** `design/synth-module-spec`  
 **Decision requested:** approve the integrated Synth scope and phased implementation sequence
@@ -11,14 +11,14 @@ Integrate the full capability set from the TerraSynth brief into TERRAFORGE as o
 
 Do not create a TerraSynth repository, top-level product, parallel roadmap, or duplicated simulation/data infrastructure. Synth is a vertical workflow module that composes the existing WorldFoundry, ProcessForge, ObservationForge, DataForge, ExperimentForge, EvidenceForge, and NativeForge capabilities.
 
-The first operational workflow is multispectral optical remote sensing, using an agricultural synthetic world as the first reference domain. Other domains remain possible through shared contracts. Hyperspectral, SAR, and thermal are future extension points, not first-release operational simulators.
+The first operational workflow is multispectral optical remote sensing. The first executable scene recipe is a generic land-cover mosaic; agriculture is the first detailed process domain. Other domains remain possible through shared contracts. Hyperspectral, SAR, and thermal are future extension points, not first-release operational simulators.
 
 ## 2. Why this is the recommended architecture
 
 The existing TERRAFORGE architecture already separates latent world state, process evolution, observation, dataset/provenance, and evidence. Rebuilding those responsibilities inside a second framework would create duplicate contracts and incompatible execution paths.
 
 The missing work is primarily scientific depth and end-to-end integration:
-- the current agricultural and multispectral implementations are transparent toy baselines;
+- the current agricultural and multispectral implementations are transparent toy baselines; Synth must not relabel them as calibrated physics;
 - terrain, irregular parcels, and soil heterogeneity are not yet implemented;
 - PROSAIL/soil/atmosphere physics adapters are absent;
 - SRF-based spectral integration and PSF-based spatial response are absent;
@@ -176,4 +176,11 @@ Approve or amend these architecture decisions before implementation:
 6. PROSAIL is the first canopy RT adapter; crop and atmospheric adapters are staged.
 7. Full capability is the target, but delivery is phased and evidence-gated.
 
-Once this proposal is accepted, implementation proceeds phase by phase. No placeholder is counted as a completed capability.
+Implementation proceeds phase by phase. The first executable slice now includes generic multispectral scene generation, spectral-library/SRF ingestion, a reference canopy model, an optional PyProSAIL adapter, LUT sampling, classification augmentation, time-series phenology envelopes, and contract validation. This is not completion of the full target: Py6S, crop-process coupling, WOFOST/PCSE, measured sensor PSFs, large-scale Zarr/COG packaging, and independent synthetic-to-real benchmarks remain gated work. No placeholder is counted as a completed capability.
+
+
+## 9. Current implementation evidence (first vertical slice)
+
+Implemented in `terraforge.synth`: deterministic random streams for world/state/atmosphere/noise/cloud; spatially coherent five-class land-cover scenes and low-frequency terrain; spectral-library and generic SRF CSV ingestion; SRF-weighted band integration, generic spatial response, atmosphere/noise/cloud effects; reference canopy model (L0) and optional PyProSAIL adapter; Latin-hypercube LUT generation with model maturity metadata; balanced classification chips, semantic labels, validity masks, and NPZ export; time-series scenes with a fixed world and reference seasonal LAI envelope; and contract-level scene validation.
+
+The executable slice is intentionally honest about maturity: built-in spectra, reference canopy, generic sensor, terrain illumination and atmosphere are L0. PyProSAIL is an L1 adapter until independently checked against reference spectra/measurements. Passing unit tests proves software contracts, not empirical sensor fidelity.

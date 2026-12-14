@@ -1,0 +1,112 @@
+import json
+import numpy as np
+import pytest
+
+from terraforge.synth import (
+    SensorBand, SensorProfile, SpectralCurve, build_lookup_table,
+    generate_classification_augmentation, generic_multispectral_profile,
+    save_dataset, sensor_profile_from_csv, SynthEngine, validate_scene,
+)
+from terraforge.synth.physics import CanopyParameters, ReferenceCanopy
+
+
+def test_scene_is_reproducible_and_truth_is_independent_of_sensor_noise():
+    a = SynthEngine(noise_std=0.0, cloud_probability=0.0).generate_scene(size=24, seed=7)
+    b = SynthEngine(noise_std=0.02, cloud_probability=0.0).generate_scene(size=24, seed=7)
+    np.testing.assert_array_equal(a.truth["land_cover"], b.truth["land_cover"])
+    np.testing.assert_array_equal(a.truth["lai"], b.truth["lai"])
+    assert not np.array_equal(a.observation, b.observation)
+    assert a.observation.shape == (24, 24, 4)
+    assert np.isfinite(a.observation).all()
+
+
+def test_scene_clouds_do_not_change_ground_truth():
+    cloudy = SynthEngine(cloud_probability=.3).generate_scene(size=32, seed=11)
+    clear = SynthEngine(cloud_probability=0).generate_scene(size=32, seed=11)
+    np.testing.assert_array_equal(cloudy.truth["land_cover"], clear.truth["land_cover"])
+    np.testing.assert_array_equal(cloudy.truth["lai"], clear.truth["lai"])
+    assert np.array_equal(cloudy.quality["valid_observation"], ~cloudy.quality["cloud"])
+    assert np.isnan(cloudy.observation[cloudy.quality["cloud"]]).all()
+
+
+def test_time_series_keeps_world_and_changes_phenology():
+    engine = SynthEngine(cloud_probability=0)
+    early, peak, late = engine.generate_time_series(
+        acquisition_days=[60, 180, 330], size=24, seed=3)
+    np.testing.assert_array_equal(early.truth["land_cover"], peak.truth["land_cover"])
+    np.testing.assert_array_equal(peak.truth["land_cover"], late.truth["land_cover"])
+    assert peak.truth["lai"].mean() > early.truth["lai"].mean()
+    assert peak.truth["lai"].mean() > late.truth["lai"].mean()
+
+
+def test_srf_integration_constant_spectrum():
+    from terraforge.synth.spectral import integrate_srf
+    band = generic_multispectral_profile().bands[0]
+    curve = SpectralCurve("constant", np.array([400, 500, 600]),
+                          np.array([.2, .2, .2]), "test")
+    assert integrate_srf(curve, band) == pytest.approx(.2, abs=1e-6)
+
+
+def test_srf_csv_import(tmp_path):
+    path = tmp_path/"srf.csv"
+    path.write_text("band,wavelength_nm,response\nred,600,0.2\nred,650,1\nred,700,0.2\n",
+                    encoding="utf-8")
+    profile = sensor_profile_from_csv(path, name="test", version="1", source="fixture")
+    assert profile.bands[0].name == "red"
+    assert profile.source == "fixture"
+
+
+def test_lookup_table_is_reproducible_and_aligned():
+    a = build_lookup_table(12, seed=4)
+    b = build_lookup_table(12, seed=4)
+    np.testing.assert_array_equal(a.spectra, b.spectra)
+    assert a.spectra.shape == (12, 211)
+    assert all(len(v) == 12 for v in a.parameters.values())
+    assert a.maturity == "L0"
+
+
+def test_classification_augmentation_balanced_and_masked(tmp_path):
+    ds = generate_classification_augmentation(
+        samples_per_class=2, patch_size=12, seed=9,
+        engine=SynthEngine(cloud_probability=.1))
+    assert ds.images.shape == (10, 12, 12, 4)
+    assert np.array_equal(np.bincount(ds.labels, minlength=5), np.full(5, 2))
+    assert ds.semantic_masks.shape == (10, 12, 12)
+    assert ds.valid_masks.shape == (10, 12, 12)
+    assert np.isfinite(ds.images).all()
+    path = save_dataset(ds, tmp_path/"mini_synth.npz")
+    with np.load(path) as saved:
+        assert saved["images"].shape == ds.images.shape
+        manifest = json.loads(str(saved["manifest_json"]))
+        assert manifest["generator"] == "terraforge.synth.classification_augmentation"
+
+
+def test_coarse_sensor_aggregates_labels_categorically():
+    base = generic_multispectral_profile()
+    coarse = SensorProfile(base.name, "coarse-test", base.bands, spatial_factor=2)
+    scene = SynthEngine(sensor=coarse, cloud_probability=0).generate_scene(size=24, seed=2)
+    assert scene.observation.shape == (12, 12, 4)
+    assert scene.truth["land_cover"].shape == (12, 12)
+    assert set(np.unique(scene.truth["land_cover"])).issubset({0, 1, 2, 3, 4})
+
+
+def test_scene_validation_reports_contract_status():
+    scene = SynthEngine(cloud_probability=.1).generate_scene(size=24, seed=1)
+    report = validate_scene(scene)
+    assert report.passed
+    assert report.maturity.startswith("L1 software")
+
+
+def test_invalid_sensor_noise_and_lut_bounds_fail_fast():
+    with pytest.raises(ValueError):
+        SynthEngine(noise_std=-1)
+    with pytest.raises(ValueError):
+        build_lookup_table(4, bounds={"lai": (2, 2)})
+
+
+def test_reference_canopy_bounds():
+    model = ReferenceCanopy()
+    out = model.simulate(CanopyParameters(lai=3.0), np.arange(400, 2501, 10))
+    assert out.shape == (211,)
+    assert np.isfinite(out).all()
+    assert np.all((out >= 0) & (out <= 1))
