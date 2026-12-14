@@ -31,6 +31,8 @@ class CanopyParameters:
             raise ValueError("Leaf angle or soil brightness outside supported bounds")
         if not 0 <= self.solar_zenith <= 80 or not 0 <= self.view_zenith <= 60:
             raise ValueError("Illumination/view zenith outside supported bounds")
+        if not 0 <= self.relative_azimuth <= 360:
+            raise ValueError("relative_azimuth must be in [0, 360]")
 
 
 class ReferenceCanopy:
@@ -116,11 +118,20 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
                     else np.arange(400.0, 2501.0, 10.0), dtype=float)
     if wl.ndim != 1 or wl.size < 3 or not np.all(np.diff(wl) > 0):
         raise ValueError("wavelengths_nm must be a strictly increasing 1-D grid")
-    limits = bounds or {
-        "lai": (0.1, 7.0), "cab": (10.0, 85.0), "car": (1.0, 20.0),
-        "cw": (0.005, 0.035), "cm": (0.002, 0.02),
-        "leaf_angle": (25.0, 75.0), "soil_brightness": (0.5, 1.5),
-    }
+    if bounds is not None:
+        limits = bounds
+    elif isinstance(model, ReferenceCanopy):
+        # These are the only parameters that affect the L0 reference spectra.
+        limits = {"lai": (0.1, 7.0), "cab": (10.0, 85.0),
+                  "soil_brightness": (0.5, 1.5)}
+    elif isinstance(model, ProSAILCanopy):
+        limits = {"lai": (0.1, 7.0), "cab": (10.0, 85.0),
+                  "car": (1.0, 20.0), "cw": (0.005, 0.035),
+                  "cm": (0.002, 0.02), "leaf_angle": (25.0, 75.0),
+                  "solar_zenith": (10.0, 65.0), "view_zenith": (0.0, 40.0),
+                  "relative_azimuth": (0.0, 180.0)}
+    else:
+        raise ValueError("Custom canopy adapters must be given explicit LUT parameter bounds")
     rng = np.random.default_rng(seed)
     sampled = {}
     for name, (low, high) in limits.items():
@@ -129,10 +140,15 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
         strata = (np.arange(n_samples) + rng.random(n_samples)) / n_samples
         rng.shuffle(strata)
         sampled[name] = low + strata*(high-low)
-    if hasattr(model, "simulate_batch"):
+    if isinstance(model, ReferenceCanopy):
+        unsupported = set(sampled) - {"lai", "cab", "soil_brightness"}
+        if unsupported:
+            raise ValueError(f"ReferenceCanopy does not use LUT parameters: {sorted(unsupported)}")
         spectra = model.simulate_batch(sampled["lai"], sampled.get("cab", 40.0),
                                        sampled.get("soil_brightness", 1.0), wl)
     else:
+        if "lai" not in sampled:
+            raise ValueError("LUT bounds must include lai")
         spectra = []
         for i in range(n_samples):
             params = CanopyParameters(**{k: float(v[i]) for k, v in sampled.items()})

@@ -84,6 +84,8 @@ def generate_classification_augmentation(*, samples_per_class=100, patch_size=32
                                    "canopy_model": engine.canopy_model.name,
                                    "canopy_maturity": engine.canopy_model.maturity,
                                    "spectral_library_sources": sorted({c.source for c in engine.library.curves.values()}),
+                                   "spectral_library_licenses": sorted({c.license for c in engine.library.curves.values()}),
+                                   "sensor_profile_source": engine.sensor.source,
                                    "noise_std": engine.noise_std,
                                    "cloud_probability": engine.cloud_probability,
                                    "atmosphere_transmittance": engine.atmosphere_transmittance,

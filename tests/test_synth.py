@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from terraforge.synth import (
-    SensorBand, SensorProfile, SpectralCurve, build_lookup_table,
+    SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
     generate_classification_augmentation, generic_multispectral_profile,
     save_dataset, sensor_profile_from_csv, SynthEngine, validate_scene,
 )
@@ -47,6 +47,16 @@ def test_srf_integration_constant_spectrum():
     assert integrate_srf(curve, band) == pytest.approx(.2, abs=1e-6)
 
 
+def test_spectral_library_csv_import(tmp_path):
+    path = tmp_path/"spectra.csv"
+    path.write_text("material,wavelength_nm,reflectance\\nsoil,400,0.12\\nsoil,500,0.18\\nsoil,600,0.2\\n",
+                    encoding="utf-8")
+    library = SpectralLibrary.from_csv(path, source="USGS sample", license="CC0 1.0")
+    assert library["soil"].source == "USGS sample"
+    assert library["soil"].license == "CC0 1.0"
+    assert library["soil"].resample([450])[0] == pytest.approx(.15)
+
+
 def test_srf_csv_import(tmp_path):
     path = tmp_path/"srf.csv"
     path.write_text("band,wavelength_nm,response\nred,600,0.2\nred,650,1\nred,700,0.2\n",
@@ -71,6 +81,9 @@ def test_classification_augmentation_balanced_and_masked(tmp_path):
         engine=SynthEngine(cloud_probability=.1))
     assert ds.images.shape == (10, 12, 12, 4)
     assert np.array_equal(np.bincount(ds.labels, minlength=5), np.full(5, 2))
+    assert np.array_equal(ds.semantic_masks[:, 6, 6], ds.labels)
+    assert ds.valid_masks[:, 6, 6].all()
+    assert len(np.unique(ds.sample_seeds)) == len(ds.sample_seeds)
     assert ds.semantic_masks.shape == (10, 12, 12)
     assert ds.valid_masks.shape == (10, 12, 12)
     assert np.isfinite(ds.images).all()
@@ -102,6 +115,15 @@ def test_invalid_sensor_noise_and_lut_bounds_fail_fast():
         SynthEngine(noise_std=-1)
     with pytest.raises(ValueError):
         build_lookup_table(4, bounds={"lai": (2, 2)})
+
+
+def test_reference_canopy_batch_matches_scalar():
+    model = ReferenceCanopy()
+    wl = np.arange(400, 2501, 10)
+    batch = model.simulate_batch([1.0, 3.0], [30.0, 55.0], [0.8, 1.2], wl)
+    first = model.simulate(CanopyParameters(lai=1.0, cab=30.0, soil_brightness=.8), wl)
+    second = model.simulate(CanopyParameters(lai=3.0, cab=55.0, soil_brightness=1.2), wl)
+    np.testing.assert_allclose(batch, np.stack([first, second]))
 
 
 def test_reference_canopy_bounds():

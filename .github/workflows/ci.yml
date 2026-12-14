@@ -17,6 +17,7 @@ jobs:
       - run: python scripts/validate_agent_skills.py
       - run: pytest -q
       - run: terraforge demo --seed 7 --steps 4 --size 12
+      - run: terraforge synth-augment --seed 7 --samples-per-class 1 --patch-size 8 --output /tmp/terraforge-synth-ci.npz
       - run: terraforge-agents list
   rust:
     runs-on: ubuntu-latest

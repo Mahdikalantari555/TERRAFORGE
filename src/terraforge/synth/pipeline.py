@@ -197,6 +197,8 @@ class SynthEngine:
                                "sensor_profile_version": self.sensor.version,
                                "sensor_maturity": self.sensor.maturity,
                                "spectral_library_sources": sorted({c.source for c in self.library.curves.values()}),
+                               "spectral_library_licenses": sorted({c.license for c in self.library.curves.values()}),
+                               "sensor_profile_source": self.sensor.source,
                                "canopy_model": self.canopy_model.name,
                                "canopy_maturity": self.canopy_model.maturity,
                                "observation_quantity": "TOA-like reflectance approximation",
