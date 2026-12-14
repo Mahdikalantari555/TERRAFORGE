@@ -116,3 +116,23 @@ def test_real_prosail_lut_to_512px_sentinel2_scene_and_fewshot_augmentation():
     assert label.dtype == torch.long and int(label) in range(5)
     assert tuple(valid_mask.shape) == (32, 32)
     assert tuple(semantic_mask.shape) == (32, 32)
+
+    from torch import nn
+    from torch.utils.data import DataLoader
+    torch.manual_seed(7)
+    model = nn.Sequential(
+        nn.Conv2d(13, 16, kernel_size=3, padding=1),
+        nn.ReLU(),
+        nn.AdaptiveAvgPool2d(1),
+        nn.Flatten(),
+        nn.Linear(16, 5),
+    )
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+    batch_images, batch_labels, _, _ = next(iter(DataLoader(torch_dataset, batch_size=15)))
+    before = model[-1].weight.detach().clone()
+    loss = nn.functional.cross_entropy(model(batch_images), batch_labels)
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+    assert torch.isfinite(loss)
+    assert not torch.equal(before, model[-1].weight.detach())
