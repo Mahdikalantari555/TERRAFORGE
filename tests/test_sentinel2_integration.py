@@ -31,8 +31,7 @@ def test_real_pyprosail_forward_spectrum():
         CanopyParameters(
             lai=3.0, cab=48.0, car=9.0, cw=0.02, cm=0.01,
             leaf_angle=55.0, soil_moisture=0.35,
-            solar_zenith=28.0, solar_azimuth=150.0,
-            view_zenith=8.0, relative_azimuth=35.0,
+            solar_zenith=28.0, view_zenith=8.0, relative_azimuth=35.0,
         ),
         wavelengths,
     )

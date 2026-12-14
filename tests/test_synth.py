@@ -152,19 +152,18 @@ def test_prosail_adapter_uses_real_pyprosail_positional_contract(monkeypatch):
     calls = {}
     def fake_run(*args):
         calls["args"] = args
-        return np.column_stack((np.linspace(.4, 2.5, 2101), np.full(2101, .25)))
+        return np.column_stack((np.linspace(400, 2500, 2101), np.full(2101, .25)))
     fake = SimpleNamespace(run=fake_run, Planophile=(1, 0))
     monkeypatch.setitem(sys.modules, "pyprosail", fake)
     model = ProSAILCanopy()
     params = CanopyParameters(lai=2.0, cab=42, car=10, cw=.02, cm=.01,
                               leaf_angle=60, soil_moisture=.2,
-                              solar_zenith=25, solar_azimuth=15,
-                              view_zenith=7, relative_azimuth=130)
+                              solar_zenith=25, view_zenith=7, relative_azimuth=130)
     out = model.simulate(params, [400, 500, 700])
     args = calls["args"]
-    assert len(args) == 14
+    assert len(args) == 15
     assert args[0:9] == (1.5, 42, 10, 0.0, .02, .01, .8, 2.0, .01)
-    assert args[9:14] == (25, 15, 7, 145, 60)
+    assert args[9:15] == (25, 7, 130, 2, 60, 0.0)
     np.testing.assert_allclose(out, [.25, .25, .25])
 
 
