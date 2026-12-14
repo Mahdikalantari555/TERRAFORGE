@@ -45,6 +45,10 @@ save_dataset(dataset, "synthetic_training.npz")
 # dataset.labels: center-pixel class
 # dataset.semantic_masks: per-pixel class truth
 # dataset.valid_masks: observation-validity mask; use it during training
+
+# Optional PyTorch bridge (PyTorch is not a core dependency):
+torch_dataset = dataset.to_torch_dataset(include_masks=True)
+# each item: image [B,H,W], class_label, valid_mask, semantic_mask
 ```
 
 Run the scene engine with the PROSAIL canopy adapter (optional dependency):

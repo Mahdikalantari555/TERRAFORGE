@@ -17,6 +17,21 @@ class ClassificationDataset:
     band_names: tuple[str, ...]
     metadata: dict[str, object]
 
+    def to_torch_dataset(self, *, include_masks=True):
+        """Return a lazy-import PyTorch TensorDataset (images are NCHW)."""
+        try:
+            import torch
+            from torch.utils.data import TensorDataset
+        except ImportError as exc:
+            raise ImportError("Install PyTorch separately to use to_torch_dataset().") from exc
+        images = torch.from_numpy(np.ascontiguousarray(self.images.transpose(0, 3, 1, 2)))
+        labels = torch.from_numpy(self.labels.copy()).long()
+        if not include_masks:
+            return TensorDataset(images, labels)
+        valid = torch.from_numpy(self.valid_masks.copy())
+        semantic = torch.from_numpy(self.semantic_masks.copy()).long()
+        return TensorDataset(images, labels, valid, semantic)
+
     def __post_init__(self):
         self.images = np.asarray(self.images, dtype=np.float32)
         self.labels = np.asarray(self.labels, dtype=np.int64)

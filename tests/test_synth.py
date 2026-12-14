@@ -171,3 +171,17 @@ def test_reference_canopy_bounds():
     assert out.shape == (211,)
     assert np.isfinite(out).all()
     assert np.all((out >= 0) & (out <= 1))
+
+
+
+def test_optional_torch_dataset_adapter():
+    torch = pytest.importorskip("torch")
+    ds = generate_classification_augmentation(samples_per_class=1, patch_size=8,
+                                               seed=13, classes=[1],
+                                               engine=SynthEngine(cloud_probability=0))
+    torch_ds = ds.to_torch_dataset()
+    image, label, valid, semantic = torch_ds[0]
+    assert tuple(image.shape) == (4, 8, 8)
+    assert label.dtype == torch.long
+    assert tuple(valid.shape) == (8, 8)
+    assert tuple(semantic.shape) == (8, 8)
