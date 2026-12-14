@@ -67,7 +67,8 @@ def generate_classification_augmentation(*, samples_per_class=100, patch_size=32
             child_seed = int(child_seeds[k].generate_state(1, dtype=np.uint32)[0])
             scene = None
             for attempt in range(32):
-                candidate = engine.generate_scene(size=patch_size,
+                scene_size = patch_size * engine.sensor.spatial_factor
+                candidate = engine.generate_scene(size=scene_size,
                                                   seed=(child_seed + attempt) % (2**32),
                                                   center_class=class_id)
                 center = (patch_size//2, patch_size//2)

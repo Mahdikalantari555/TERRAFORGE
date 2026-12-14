@@ -103,6 +103,16 @@ def test_coarse_sensor_aggregates_labels_categorically():
     assert set(np.unique(scene.truth["land_cover"])).issubset({0, 1, 2, 3, 4})
 
 
+def test_classification_dataset_respects_coarse_sensor_pixel_support():
+    base = generic_multispectral_profile()
+    coarse = SensorProfile(base.name, "coarse-chip", base.bands, spatial_factor=2)
+    ds = generate_classification_augmentation(
+        samples_per_class=1, patch_size=8, seed=21,
+        engine=SynthEngine(sensor=coarse, cloud_probability=0))
+    assert ds.images.shape == (5, 8, 8, 4)
+    assert np.array_equal(ds.semantic_masks[:, 4, 4], ds.labels)
+
+
 def test_scene_validation_reports_contract_status():
     scene = SynthEngine(cloud_probability=.1).generate_scene(size=24, seed=1)
     report = validate_scene(scene)

@@ -23,7 +23,7 @@ def _smooth_cloud_mask(rng, shape, probability):
     return field >= np.quantile(field, 1.0-probability)
 
 
-def _spatially_coherent_labels(rng, size, center_class=None):
+def _spatially_coherent_labels(rng, size, center_class=None, center_block=1):
     n_centers = max(8, size//3)
     centers = rng.integers(0, size, size=(n_centers, 2))
     labels_for_centers = rng.choice(5, size=n_centers, p=[.12, .34, .24, .18, .12])
@@ -35,7 +35,9 @@ def _spatially_coherent_labels(rng, size, center_class=None):
                 (xx[..., None]-centers[:, 1])**2)
     labels = labels_for_centers[np.argmin(distance, axis=-1)]
     if center_class is not None:
-        labels[size//2, size//2] = int(center_class)
+        block = max(1, int(center_block))
+        start = (size // block // 2) * block
+        labels[start:start+block, start:start+block] = int(center_class)
     return labels
 
 
@@ -129,7 +131,8 @@ class SynthEngine:
         world_rng, state_rng, atmosphere_rng = [np.random.default_rng(s) for s in streams[:3]]
         noise_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 4]))
         cloud_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 5]))
-        labels = _spatially_coherent_labels(world_rng, size, center_class)
+        labels = _spatially_coherent_labels(
+            world_rng, size, center_class, center_block=self.sensor.spatial_factor)
         elevation, terrain_illumination = _terrain(world_rng, size)
         wl = np.arange(400.0, 2501.0, 5.0)
         cube = np.empty((size, size, wl.size), dtype=np.float32)
