@@ -108,3 +108,11 @@ def test_real_prosail_lut_to_512px_sentinel2_scene_and_fewshot_augmentation():
                                   np.full(5, 3))
     assert fewshot.semantic_masks.shape == (15, 32, 32)
     assert fewshot.valid_masks.shape == (15, 32, 32)
+
+    torch = pytest.importorskip("torch")
+    torch_dataset = fewshot.to_torch_dataset(include_masks=True)
+    image, label, valid_mask, semantic_mask = torch_dataset[0]
+    assert tuple(image.shape) == (13, 32, 32)
+    assert label.dtype == torch.long and int(label) in range(5)
+    assert tuple(valid_mask.shape) == (32, 32)
+    assert tuple(semantic_mask.shape) == (32, 32)
