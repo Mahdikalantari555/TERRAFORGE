@@ -40,6 +40,9 @@ TERRAFORGE is early-stage research software. Current reference processes and sen
 
 ## Documentation
 
+- [Synth module specification](docs/SYNTH_MODULE_SPECIFICATION.md)
+- [Synth implementation proposal](docs/SYNTH_IMPLEMENTATION_PROPOSAL.md)
+
 - [Product vision and charter](docs/PRODUCT_VISION.md)
 - [System architecture](docs/ARCHITECTURE.md)
 - [Complete feature catalogue](docs/FEATURE_CATALOG.md)

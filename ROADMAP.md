@@ -96,3 +96,17 @@ The roadmap is organized around user-visible, independently useful releases. Fea
 
 ## Cross-cutting requirements
 Every milestone includes tests, runnable examples, documented assumptions, resource expectations, provenance, and a release note. No feature is considered complete merely because its interface or placeholder exists.
+
+
+## Proposed integrated Synth programme (documentation review)
+
+**Status: proposed; not yet implemented.** The complete target capability is specified in `docs/SYNTH_MODULE_SPECIFICATION.md`. This is a workstream inside TERRAFORGE, not a separate TerraSynth product or roadmap.
+
+- [ ] **S0 — Scientific contracts:** scenario schema, units/time/spatial semantics, hidden-state registry, truth separation, adapter protocols.
+- [ ] **S1 — Procedural agricultural world:** terrain, heterogeneous soil, irregular parcels, vegetation patterns, independent field calendars.
+- [ ] **S2 — Dynamic physical state:** daily growth/phenology/water/biomass/VWC/stress trajectories; WOFOST/PCSE adapter evaluation.
+- [ ] **S3 — Physical multispectral observation:** PROSAIL first, explicit soil reflectance, SRF band integration, acquisition geometry, PSF/resampling, atmosphere, noise/clouds/missingness.
+- [ ] **S4 — Dataset and truth factory:** multi-date packages, independent multi-scale truth, provenance, Zarr/GeoTIFF exports, split and leakage checks.
+- [ ] **S5 — Independent validation and extensions:** physical/spectral/spatiotemporal validation, sensitivity/uncertainty, synthetic-to-real, later SCOPE/LESS and new modalities.
+
+Each phase requires an executable vertical slice, tests, examples, resource measurements, documentation, and evidence appropriate to its scientific claims. The initial operational modality is multispectral optical; agriculture is the first reference world, not a restriction on future domains. Hyperspectral, SAR, and thermal remain future extensions.

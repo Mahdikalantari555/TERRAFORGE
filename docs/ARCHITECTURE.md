@@ -130,3 +130,32 @@ Errors should identify the object, parameter, expected condition, and actual val
 ## 12. Compatibility strategy
 
 Public contracts are versioned. Experimental APIs are marked as such. Configuration manifests carry a schema version. Breaking changes require migration notes and deprecation windows once the project reaches stable releases. Internal implementation may evolve freely while public behavior remains tested.
+
+
+## 13. Integrated Synth module
+
+`terraforge.synth` is the platform's integrated synthetic remote-sensing workflow module. It is not a separate product or a second simulation framework. Synth composes the shared platform capabilities:
+- WorldFoundry constructs the scenario's world and spatial initial conditions.
+- ProcessForge evolves hidden physical states and event histories.
+- ObservationForge hosts physical observation and sensor execution contracts.
+- DataForge packages observations, independent truth, masks, and provenance.
+- ExperimentForge owns reproducible runs, sweeps, and scenario manifests.
+- EvidenceForge owns verification, fidelity evaluation, and benchmark reporting.
+- NativeForge may accelerate profiled kernels without changing scientific contracts.
+
+Synth owns remote-sensing-specific scenario recipes, model adapters, orchestration, truth extraction rules, and validation profiles. It must not implement parallel copies of the world builder, process scheduler, dataset registry, or benchmark framework.
+
+The first operational Synth workflow is multispectral optical with an agricultural reference world. The contracts remain domain-neutral enough for later world recipes. Hyperspectral, SAR, thermal, lidar, SCOPE, and LESS integrations are future extensions unless a separately reviewed phase makes them operational.
+
+The canonical scientific direction is:
+
+```text
+Scenario -> World -> Hidden State Trajectory
+         -> Physical Observation -> Sensor Observation
+         -> Dataset + Independent Truth + Provenance
+         -> Validation / Benchmark
+```
+
+Ground truth is read from the latent world/process state and event history, never inverted from the generated observation. Spatial support must distinguish latent cells, field/object support, and sensor pixel footprints. Sensor noise, clouds, shadows, and missingness affect observation validity, not latent truth.
+
+The detailed contracts, required variables, adapter policy, modality boundaries, and acceptance criteria are specified in [Synth Module Specification](SYNTH_MODULE_SPECIFICATION.md). The phased delivery proposal is in [Synth Implementation Proposal](SYNTH_IMPLEMENTATION_PROPOSAL.md).
