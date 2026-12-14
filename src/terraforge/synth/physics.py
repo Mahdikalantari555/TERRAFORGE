@@ -31,7 +31,7 @@ class CanopyParameters:
         if not 0 <= self.leaf_angle <= 90 or not 0.1 <= self.soil_brightness <= 2:
             raise ValueError("Leaf angle or soil brightness outside supported bounds")
         if not 0 <= self.soil_moisture <= 1:
-            raise ValueError("soil_moisture must be in [0, 1] (0=wet, 1=dry)")
+            raise ValueError("soil_moisture must be in [0, 1] (0=dry, 1=wet)")
         if not 0 <= self.solar_zenith <= 80 or not 0 <= self.view_zenith <= 60:
             raise ValueError("Illumination/view zenith outside supported bounds")
         if not 0 <= self.relative_azimuth <= 360:

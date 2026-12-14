@@ -51,7 +51,7 @@ PyProSAIL is an LGPL Python interface to the Fortran implementation. Users shoul
 
 The reference canopy model uses an explicit soil spectral curve and a Beer–Lambert canopy/soil mixture, but is marked L0. It is a transparent integration baseline, not a validated radiative-transfer solution. PyProSAIL currently uses its own soil assumptions in the wrapped model; its adapter does not pretend that an arbitrary measured soil spectrum is injected into SAIL.
 
-The PyProSAIL adapter maps the dimensionless `soil_moisture` state to its `psoil` input (0 = wet soil, 1 = dry soil). The wrapper uses its bundled dry/wet soil spectra; it does not yet accept arbitrary measured soil endmembers. The L0 reference canopy has a separate soil-brightness parameter. These parameters are deliberately not conflated.
+The PyProSAIL adapter maps `psoil = 1 - soil_moisture`: `soil_moisture=0` is dry soil and `soil_moisture=1` is wet soil, while PyProSAIL's `psoil=0` denotes wet and `psoil=1` dry. The wrapper uses its bundled dry/wet soil spectra; it does not yet accept arbitrary measured soil endmembers. The L0 reference canopy has a separate soil-brightness parameter. These parameters are deliberately not conflated.
 
 The current atmosphere is a simple transmittance-plus-path-reflectance approximation (L0). Py6S/6S is the preferred next atmospheric adapter: it supports wavelength- and geometry-dependent radiative-transfer calculations and can be parameterized with atmospheric profiles and ground reflectance. It is not silently approximated by the L0 pathway.
 
