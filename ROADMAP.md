@@ -98,7 +98,7 @@ The roadmap is organized around user-visible, independently useful releases. Fea
 Every milestone includes tests, runnable examples, documented assumptions, resource expectations, provenance, and a release note. No feature is considered complete merely because its interface or placeholder exists.
 
 
-## Proposed integrated Synth programme (documentation review)
+## Integrated Synth programme
 
 **Status: implementation in progress.** The complete target capability is specified in `docs/SYNTH_MODULE_SPECIFICATION.md`. This is a workstream inside TERRAFORGE, not a separate TerraSynth product or roadmap.
 

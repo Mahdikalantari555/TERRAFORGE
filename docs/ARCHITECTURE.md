@@ -145,7 +145,7 @@ Public contracts are versioned. Experimental APIs are marked as such. Configurat
 
 Synth owns remote-sensing-specific scenario recipes, model adapters, orchestration, truth extraction rules, and validation profiles. It must not implement parallel copies of the world builder, process scheduler, dataset registry, or benchmark framework.
 
-The first operational Synth workflow is multispectral optical with an agricultural reference world. The contracts remain domain-neutral enough for later world recipes. Hyperspectral, SAR, thermal, lidar, SCOPE, and LESS integrations are future extensions unless a separately reviewed phase makes them operational.
+The first operational Synth workflow is multispectral optical. The first executable recipe is a generic land-cover mosaic with a vegetation canopy model; agriculture is the first detailed process domain. Contracts remain domain-neutral for later worlds. Hyperspectral, SAR, thermal, lidar, SCOPE, and LESS integrations are future extensions unless a separately reviewed phase makes them operational.
 
 The canonical scientific direction is:
 

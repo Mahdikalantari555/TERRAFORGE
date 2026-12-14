@@ -18,10 +18,10 @@ The first operational workflow is multispectral optical remote sensing. The firs
 The existing TERRAFORGE architecture already separates latent world state, process evolution, observation, dataset/provenance, and evidence. Rebuilding those responsibilities inside a second framework would create duplicate contracts and incompatible execution paths.
 
 The missing work is primarily scientific depth and end-to-end integration:
-- the current agricultural and multispectral implementations are transparent toy baselines; Synth must not relabel them as calibrated physics;
+- the existing agricultural and multispectral baselines are transparent toy models; the Synth vertical slice adds explicit adapters and observation stages without retroactively validating those baselines;
 - terrain, irregular parcels, and soil heterogeneity are not yet implemented;
-- PROSAIL/soil/atmosphere physics adapters are absent;
-- SRF-based spectral integration and PSF-based spatial response are absent;
+- PROSAIL adapter and a reference soil/canopy model now exist; a complete atmosphere adapter and measured soil integration remain open;
+- SRF integration and a generic spatial response now exist; official sensor SRFs and measured PSF/MTF profiles remain open;
 - full remote-sensing dataset packaging and independent multi-scale truth need implementation;
 - sensor-specific and synthetic-to-real validation remain future work.
 
@@ -42,7 +42,7 @@ Synth should own the domain-specific composition and adapters while shared platf
 
 ### First implementation boundary
 - Multispectral optical only.
-- Agricultural world recipe first, but no crop-only assumption in the shared contracts.
+- Generic land-cover scene recipe first; agriculture remains the first detailed process-domain recipe.
 - PROSAIL first canopy RT adapter.
 - Soil reflectance as an explicit model/input.
 - Py6S as a later optional atmospheric adapter after the first canopy-to-band vertical slice.
@@ -150,7 +150,7 @@ The documentation-first change set should:
 4. update `ROADMAP.md` with the proposed Synth phases and explicit status;
 5. link the documents from `README.md`.
 
-No runtime source, dependency, public Python API, sensor model, or process implementation is changed in this proposal.
+This section records the original documentation-first proposal. The implementation is now tracked in the Synth package, tests, example, CLI and optional dependency extra.
 
 ## 7. Main risks and mitigations
 
