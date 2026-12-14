@@ -3,7 +3,7 @@
 **Status:** Architecture approved by the user; implementation in progress  
 **Target repository:** `Mahdikalantari555/TERRAFORGE`  
 **Branch:** `design/synth-module-spec`  
-**Decision requested:** approve the integrated Synth scope and phased implementation sequence
+**Decision:** integrated Synth scope and phased implementation sequence approved; implementation proceeds in evidence-gated phases
 
 ## 1. Executive proposal
 
@@ -165,14 +165,14 @@ This section records the original documentation-first proposal. The implementati
 | External packages break core installation | Lazy optional adapters and dependency extras |
 | Agriculture leaks into generic platform contracts | Agriculture-specific recipes stay inside Synth; shared contracts remain domain-neutral |
 
-## 8. Approval requested
+## 8. Architecture decisions accepted
 
-Approve or amend these architecture decisions before implementation:
+The user approved the integrated Synth direction and requested implementation. The accepted decisions are:
 1. One product/repository: TERRAFORGE only.
 2. One new module: `terraforge.synth`; no standalone TerraSynth.
 3. Synth composes existing platform engines instead of duplicating them.
 4. Multispectral optical is the first operational modality.
-5. Agriculture is the first reference world, not the platform's only domain.
+5. A generic land-cover mosaic is the first executable world; agriculture is the first detailed process world, not the platform's only domain.
 6. PROSAIL is the first canopy RT adapter; crop and atmospheric adapters are staged.
 7. Full capability is the target, but delivery is phased and evidence-gated.
 

@@ -76,7 +76,7 @@ A 3x3 normalized kernel approximates spatial blur; optional block averaging repr
 
 ## 5. Lookup tables and hybrid learning
 
-`build_lookup_table` samples the declared parameter space using a reproducible Latin-hypercube design. Each row stores physical parameters and the resulting spectrum, along with model name/version, maturity and seed. The same interface can be run with the L0 reference canopy or optional PROSAIL adapter.
+`build_lookup_table` samples the declared parameter space using a reproducible Latin-hypercube design. Each row stores physical parameters and the resulting spectrum, along with model name/version, maturity and seed. The same interface can be run with the L0 reference canopy or optional PROSAIL adapter. `LUTCanopy` is a k-nearest-neighbour spectral surrogate for high-throughput scene generation; its maturity is inherited from the source LUT and its interpolation domain is bounded by the LUT coverage.
 
 LUTs support:
 - controlled coverage of plausible parameter space;

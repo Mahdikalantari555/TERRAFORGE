@@ -164,3 +164,75 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
         spectra = np.asarray(spectra)
     return SpectralLUT(sampled, np.asarray(spectra), wl, model.name,
                        model.version, model.maturity, seed)
+
+
+
+class LUTCanopy:
+    """Fast k-nearest-neighbour spectral surrogate backed by a physical/reference LUT.
+
+    The LUT's physical maturity is preserved; interpolation does not upgrade it.
+    """
+    DEFAULTS = {"lai": 2.0, "cab": 40.0, "car": 8.0, "cw": 0.012, "cm": 0.009,
+                "leaf_angle": 55.0, "soil_brightness": 1.0, "soil_moisture": 0.5,
+                "solar_zenith": 30.0, "view_zenith": 5.0, "relative_azimuth": 0.0}
+
+    def __init__(self, lut: SpectralLUT, *, neighbors=4):
+        if neighbors < 1:
+            raise ValueError("neighbors must be positive")
+        if not {"lai"}.issubset(lut.parameters):
+            raise ValueError("LUT must contain LAI")
+        self.lut = lut
+        self.neighbors = min(int(neighbors), lut.spectra.shape[0])
+        self.keys = tuple(lut.parameters)
+        self.parameter_matrix = np.column_stack([lut.parameters[k] for k in self.keys])
+        self.scales = np.maximum(np.ptp(self.parameter_matrix, axis=0), 1e-8)
+        self.name = f"lut_surrogate:{lut.model}"
+        self.version = f"{lut.model_version}:lut"
+        self.maturity = lut.maturity
+
+    def _spectra_on_grid(self, wavelengths_nm):
+        target = np.asarray(wavelengths_nm, dtype=float)
+        source = self.lut.wavelengths_nm
+        if target.min() < source.min() or target.max() > source.max():
+            raise ValueError("Requested wavelengths fall outside LUT spectral coverage")
+        right = np.searchsorted(source, target, side="left")
+        right = np.clip(right, 1, len(source)-1)
+        left = right - 1
+        weight = (target-source[left])/(source[right]-source[left])
+        return (self.lut.spectra[:, left]*(1-weight)[None, :] +
+                self.lut.spectra[:, right]*weight[None, :])
+
+    def _lookup(self, query, wavelengths_nm):
+        n_rows = max(np.asarray(value).size for value in query.values())
+        columns = []
+        for key in self.keys:
+            value = np.asarray(query.get(key, self.DEFAULTS[key]), dtype=float)
+            columns.append(np.broadcast_to(value, (n_rows,)).reshape(-1))
+        matrix = np.column_stack(columns)
+        spectra = self._spectra_on_grid(wavelengths_nm)
+        output = np.empty((matrix.shape[0], spectra.shape[1]), dtype=np.float32)
+        chunk_size = max(1, min(128, 1_000_000 // max(1, self.parameter_matrix.shape[0])))
+        for start in range(0, matrix.shape[0], chunk_size):
+            q = matrix[start:start+chunk_size]
+            distances = np.sum(((q[:, None, :] - self.parameter_matrix[None, :, :]) /
+                                self.scales[None, None, :])**2, axis=-1)
+            nearest = np.argpartition(distances, self.neighbors-1, axis=1)[:, :self.neighbors]
+            d = np.sqrt(np.take_along_axis(distances, nearest, axis=1))
+            weights = 1.0/np.maximum(d, 1e-8)
+            weights /= weights.sum(axis=1, keepdims=True)
+            output[start:start+len(q)] = np.einsum("nk,nkw->nw", weights, spectra[nearest])
+        return output
+
+    def simulate_batch(self, lai, cab, soil_brightness, wavelengths_nm, *,
+                       soil_moisture=None):
+        lai, cab, soil_brightness = np.broadcast_arrays(
+            np.asarray(lai, dtype=float), np.asarray(cab, dtype=float),
+            np.asarray(soil_brightness, dtype=float))
+        query = {"lai": lai, "cab": cab, "soil_brightness": soil_brightness}
+        if soil_moisture is not None:
+            query["soil_moisture"] = soil_moisture
+        return self._lookup(query, wavelengths_nm).reshape(lai.shape + (len(wavelengths_nm),))
+
+    def simulate(self, params: CanopyParameters, wavelengths_nm):
+        query = {name: getattr(params, name) for name in CanopyParameters.__dataclass_fields__}
+        return self._lookup(query, wavelengths_nm)[0]

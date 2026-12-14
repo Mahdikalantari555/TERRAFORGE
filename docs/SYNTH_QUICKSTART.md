@@ -58,6 +58,18 @@ scene = physical_engine.generate_scene(size=64, seed=7)
 
 PyProSAIL requires a Fortran compiler on many Linux installations; see its documentation before installing.
 
+Use a precomputed LUT as a fast canopy surrogate:
+
+```python
+from terraforge.synth import LUTCanopy, SynthEngine, build_lookup_table
+
+lut = build_lookup_table(1024, seed=5)  # reference LUT; L0 maturity is preserved
+fast_engine = SynthEngine(canopy_model=LUTCanopy(lut))
+scene = fast_engine.generate_scene(size=64, seed=5)
+```
+
+For a physically stronger surrogate, build the LUT with `ProSAILCanopy()` after installing the optional dependency. The surrogate interpolates within that LUT's sampled parameter domain; it cannot exceed the fidelity of the underlying model or sampling coverage.
+
 Generate a PROSAIL LUT (optional dependency):
 
 ```bash

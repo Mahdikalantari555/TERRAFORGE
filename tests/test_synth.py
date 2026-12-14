@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from terraforge.synth import (
-    ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
+    LUTCanopy, ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
     generate_classification_augmentation, generic_multispectral_profile,
     save_dataset, sensor_profile_from_csv, SynthEngine, validate_scene,
 )
@@ -115,6 +115,23 @@ def test_invalid_sensor_noise_and_lut_bounds_fail_fast():
         SynthEngine(noise_std=-1)
     with pytest.raises(ValueError):
         build_lookup_table(4, bounds={"lai": (2, 2)})
+
+
+def test_lut_canopy_surrogate_matches_exact_lut_rows_and_generates_scene():
+    lut = build_lookup_table(16, seed=17)
+    model = LUTCanopy(lut, neighbors=1)
+    i = 3
+    params = CanopyParameters(
+        lai=float(lut.parameters["lai"][i]),
+        cab=float(lut.parameters["cab"][i]),
+        soil_brightness=float(lut.parameters["soil_brightness"][i]),
+    )
+    np.testing.assert_allclose(model.simulate(params, lut.wavelengths_nm),
+                               lut.spectra[i], atol=1e-6)
+    scene = SynthEngine(canopy_model=model, cloud_probability=0).generate_scene(
+        size=16, seed=8)
+    assert scene.observation.shape == (16, 16, 4)
+    assert scene.metadata["canopy_model"].startswith("lut_surrogate:")
 
 
 def test_prosail_adapter_maps_parameters_and_requests_spectrum(monkeypatch):
