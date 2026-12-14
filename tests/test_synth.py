@@ -164,7 +164,7 @@ def test_prosail_adapter_uses_real_pyprosail_positional_contract(monkeypatch):
     args = calls["args"]
     assert len(args) == 14
     assert args[0:9] == (1.5, 42, 10, 0.0, .02, .01, .8, 2.0, .01)
-    assert args[9:14] == (25, 15, 7, 130, 60)
+    assert args[9:14] == (25, 15, 7, 145, 60)
     np.testing.assert_allclose(out, [.25, .25, .25])
 
 

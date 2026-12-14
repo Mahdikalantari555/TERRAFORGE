@@ -103,7 +103,8 @@ class ProSAILCanopy:
             1.5, params.cab, params.car, 0.0, params.cw, params.cm,
             1.0 - params.soil_moisture, params.lai, 0.01,
             params.solar_zenith, params.solar_azimuth,
-            params.view_zenith, params.relative_azimuth, lidf
+            params.view_zenith,
+            (params.solar_azimuth + params.relative_azimuth) % 360.0, lidf
         )
         result = np.asarray(result, dtype=float)
         if result.ndim != 2 or result.shape[1] < 2:
