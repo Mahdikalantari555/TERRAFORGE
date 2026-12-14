@@ -136,6 +136,7 @@ class SynthEngine:
         lai = np.zeros((size, size), dtype=np.float32)
         cab = np.zeros_like(lai)
         soil_brightness = np.zeros_like(lai)
+        soil_moisture = np.zeros_like(lai)
         seasonal = 0.25 + 0.75 * np.clip(np.sin(np.pi*(day_of_year-35)/245), 0, 1)
         for class_id, material in MATERIAL_BY_CLASS.items():
             mask = labels == class_id
@@ -144,7 +145,9 @@ class SynthEngine:
                 continue
             brightness = state_rng.uniform(.88, 1.12, count)
             soil_b = state_rng.uniform(.65, 1.45, count)
+            soil_m = state_rng.uniform(.05, .95, count)
             soil_brightness[mask] = soil_b
+            soil_moisture[mask] = soil_m
             if class_id == 1:
                 lai_values = state_rng.uniform(.3, 6.5, count) * seasonal
                 cab_values = state_rng.uniform(20, 75, count)
@@ -156,12 +159,13 @@ class SynthEngine:
                         lai_values, cab_values, soil_b, wl)
                     flat_cube[indices] = np.clip(spectra * brightness[:, None], 0, 1)
                 else:
-                    for idx, lv, cv, sb, br in zip(indices, lai_values,
-                                                    cab_values, soil_b, brightness):
+                    for idx, lv, cv, sb, sm, br in zip(indices, lai_values,
+                                                        cab_values, soil_b, soil_m, brightness):
                         flat_cube[idx] = np.clip(
                             self.canopy_model.simulate(
                                 CanopyParameters(float(lv), cab=float(cv),
-                                                 soil_brightness=float(sb)), wl) * br, 0, 1)
+                                                 soil_brightness=float(sb),
+                                                 soil_moisture=float(sm)), wl) * br, 0, 1)
             else:
                 base = self.library[material].resample(wl)
                 cube[mask] = np.clip(base[None, :]*brightness[:, None], 0, 1)
@@ -176,14 +180,15 @@ class SynthEngine:
         if factor > 1:
             surface_bands, toa_bands = (_block_mean(x, factor) for x in (surface_bands, toa_bands))
             labels = _block_mode(labels, factor)
-            lai, cab, soil_brightness, elevation = (
-                _block_mean(x, factor) for x in (lai, cab, soil_brightness, elevation))
+            lai, cab, soil_brightness, soil_moisture, elevation = (
+                _block_mean(x, factor) for x in (lai, cab, soil_brightness, soil_moisture, elevation))
         clean_observation = np.clip(toa_bands + noise_rng.normal(0, self.noise_std, toa_bands.shape), 0, 1).astype(np.float32)
         cloud = _smooth_cloud_mask(cloud_rng, clean_observation.shape[:2], self.cloud_probability)
         observation = clean_observation.copy()
         observation[cloud] = np.nan
         truth = {"land_cover": labels.astype(np.uint8), "lai": lai.astype(np.float32),
                  "cab": cab.astype(np.float32), "soil_brightness": soil_brightness.astype(np.float32),
+                 "soil_moisture": soil_moisture.astype(np.float32),
                  "elevation_m": elevation.astype(np.float32)}
         quality = {"cloud": cloud, "valid_observation": ~cloud,
                    "domain": np.ones(labels.shape, dtype=bool)}

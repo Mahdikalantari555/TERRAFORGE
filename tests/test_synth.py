@@ -3,7 +3,7 @@ import numpy as np
 import pytest
 
 from terraforge.synth import (
-    SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
+    ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
     generate_classification_augmentation, generic_multispectral_profile,
     save_dataset, sensor_profile_from_csv, SynthEngine, validate_scene,
 )
@@ -115,6 +115,28 @@ def test_invalid_sensor_noise_and_lut_bounds_fail_fast():
         SynthEngine(noise_std=-1)
     with pytest.raises(ValueError):
         build_lookup_table(4, bounds={"lai": (2, 2)})
+
+
+def test_prosail_adapter_maps_parameters_and_requests_spectrum(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    calls = {}
+    def fake_run(*args, Py6S=False):
+        calls["args"] = args
+        calls["py6s"] = Py6S
+        return np.column_stack((np.linspace(.4, 2.5, 2101), np.full(2101, .25)))
+    fake = SimpleNamespace(run=fake_run, Planophile=(1, 0))
+    monkeypatch.setitem(sys.modules, "pyprosail", fake)
+    model = ProSAILCanopy()
+    params = CanopyParameters(lai=2.0, cab=42, car=10, cw=.02, cm=.01,
+                              leaf_angle=60, soil_moisture=.2,
+                              solar_zenith=25, view_zenith=7, relative_azimuth=130)
+    out = model.simulate(params, [400, 500, 700])
+    args = calls["args"]
+    assert args[0:9] == (1.5, 42, 10, 0.0, .02, .01, .8, 2.0, .01)
+    assert args[9:12] == (25, 7, 130)
+    assert calls["py6s"] is True
+    np.testing.assert_allclose(out, [.25, .25, .25])
 
 
 def test_reference_canopy_batch_matches_scalar():

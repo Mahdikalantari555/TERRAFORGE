@@ -47,6 +47,17 @@ save_dataset(dataset, "synthetic_training.npz")
 # dataset.valid_masks: observation-validity mask; use it during training
 ```
 
+Run the scene engine with the PROSAIL canopy adapter (optional dependency):
+
+```python
+from terraforge.synth import ProSAILCanopy, SynthEngine
+
+physical_engine = SynthEngine(canopy_model=ProSAILCanopy())
+scene = physical_engine.generate_scene(size=64, seed=7)
+```
+
+PyProSAIL requires a Fortran compiler on many Linux installations; see its documentation before installing.
+
 Generate a PROSAIL LUT (optional dependency):
 
 ```bash

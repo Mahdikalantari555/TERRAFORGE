@@ -13,14 +13,15 @@ class CanopyParameters:
     cm: float = 0.009
     leaf_angle: float = 55.0
     soil_brightness: float = 1.0
+    soil_moisture: float = 0.5
     solar_zenith: float = 30.0
     view_zenith: float = 5.0
     relative_azimuth: float = 0.0
 
     def __post_init__(self):
         values = (self.lai, self.cab, self.car, self.cw, self.cm,
-                  self.leaf_angle, self.soil_brightness, self.solar_zenith,
-                  self.view_zenith, self.relative_azimuth)
+                  self.leaf_angle, self.soil_brightness, self.soil_moisture,
+                  self.solar_zenith, self.view_zenith, self.relative_azimuth)
         if not np.all(np.isfinite(values)):
             raise ValueError("Canopy parameters must be finite")
         if not 0 <= self.lai <= 8 or not 0 <= self.cab <= 120 or not 0 <= self.car <= 30:
@@ -29,6 +30,8 @@ class CanopyParameters:
             raise ValueError("Leaf water/dry matter outside documented reference bounds")
         if not 0 <= self.leaf_angle <= 90 or not 0.1 <= self.soil_brightness <= 2:
             raise ValueError("Leaf angle or soil brightness outside supported bounds")
+        if not 0 <= self.soil_moisture <= 1:
+            raise ValueError("soil_moisture must be in [0, 1] (0=wet, 1=dry)")
         if not 0 <= self.solar_zenith <= 80 or not 0 <= self.view_zenith <= 60:
             raise ValueError("Illumination/view zenith outside supported bounds")
         if not 0 <= self.relative_azimuth <= 360:
@@ -82,10 +85,14 @@ class ProSAILCanopy:
     def simulate(self, params: CanopyParameters, wavelengths_nm):
         result = self._module.run(
             1.5, params.cab, params.car, 0.0, params.cw, params.cm,
-            params.lai, params.leaf_angle, 0.01, params.solar_zenith,
-            params.view_zenith, params.relative_azimuth, self._typelidf)
-        source_wl = np.asarray(result[:, 0], dtype=float) * 1000.0
-        source_r = np.asarray(result[:, 1], dtype=float)
+            1.0 - params.soil_moisture, params.lai, 0.01, params.solar_zenith,
+            params.view_zenith, params.relative_azimuth, self._typelidf,
+            Py6S=True)
+        result = np.asarray(result, dtype=float)
+        if result.ndim != 2 or result.shape[1] < 2:
+            raise ValueError("PyProSAIL must return wavelength/reflectance columns (Py6S=True)")
+        source_wl = result[:, 0] * 1000.0
+        source_r = result[:, 1]
         if not np.all(np.isfinite(source_r)):
             raise FloatingPointError("PyProSAIL returned non-finite reflectance")
         return np.interp(np.asarray(wavelengths_nm, dtype=float), source_wl, source_r)
@@ -128,6 +135,7 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
         limits = {"lai": (0.1, 7.0), "cab": (10.0, 85.0),
                   "car": (1.0, 20.0), "cw": (0.005, 0.035),
                   "cm": (0.002, 0.02), "leaf_angle": (25.0, 75.0),
+                  "soil_moisture": (0.05, 0.95),
                   "solar_zenith": (10.0, 65.0), "view_zenith": (0.0, 40.0),
                   "relative_azimuth": (0.0, 180.0)}
     else:
