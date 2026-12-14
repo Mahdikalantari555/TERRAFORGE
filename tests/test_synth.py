@@ -49,7 +49,7 @@ def test_srf_integration_constant_spectrum():
 
 def test_spectral_library_csv_import(tmp_path):
     path = tmp_path/"spectra.csv"
-    path.write_text("material,wavelength_nm,reflectance\\nsoil,400,0.12\\nsoil,500,0.18\\nsoil,600,0.2\\n",
+    path.write_text("material,wavelength_nm,reflectance\nsoil,400,0.12\nsoil,500,0.18\nsoil,600,0.2\n",
                     encoding="utf-8")
     library = SpectralLibrary.from_csv(path, source="USGS sample", license="CC0 1.0")
     assert library["soil"].source == "USGS sample"
