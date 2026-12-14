@@ -136,6 +136,7 @@ def test_lut_canopy_surrogate_matches_exact_lut_rows_and_generates_scene():
         lai=float(lut.parameters["lai"][i]),
         cab=float(lut.parameters["cab"][i]),
         soil_brightness=float(lut.parameters["soil_brightness"][i]),
+        soil_moisture=float(lut.parameters["soil_moisture"][i]),
     )
     np.testing.assert_allclose(model.simulate(params, lut.wavelengths_nm),
                                lut.spectra[i], atol=1e-6)
