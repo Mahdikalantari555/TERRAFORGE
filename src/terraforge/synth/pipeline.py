@@ -156,7 +156,7 @@ class SynthEngine:
                 indices = np.flatnonzero(mask)
                 if hasattr(self.canopy_model, "simulate_batch"):
                     spectra = self.canopy_model.simulate_batch(
-                        lai_values, cab_values, soil_b, wl)
+                        lai_values, cab_values, soil_b, wl, soil_moisture=soil_m)
                     flat_cube[indices] = np.clip(spectra * brightness[:, None], 0, 1)
                 else:
                     for idx, lv, cv, sb, sm, br in zip(indices, lai_values,

@@ -47,7 +47,8 @@ class ReferenceCanopy:
     def __init__(self, library=None):
         self.library = library or SpectralLibrary.procedural_reference()
 
-    def simulate_batch(self, lai, cab, soil_brightness, wavelengths_nm, *, solar_zenith=30.0):
+    def simulate_batch(self, lai, cab, soil_brightness, wavelengths_nm, *,
+                       solar_zenith=30.0, soil_moisture=None):
         lai, cab, soil_brightness = np.broadcast_arrays(
             np.asarray(lai, dtype=float), np.asarray(cab, dtype=float),
             np.asarray(soil_brightness, dtype=float))
@@ -184,6 +185,9 @@ class LUTCanopy:
         self.lut = lut
         self.neighbors = min(int(neighbors), lut.spectra.shape[0])
         self.keys = tuple(lut.parameters)
+        self.defaults = dict(self.DEFAULTS)
+        self.defaults.update({key: float(np.median(values))
+                              for key, values in lut.parameters.items()})
         self.parameter_matrix = np.column_stack([lut.parameters[k] for k in self.keys])
         self.scales = np.maximum(np.ptp(self.parameter_matrix, axis=0), 1e-8)
         self.name = f"lut_surrogate:{lut.model}"
@@ -206,7 +210,7 @@ class LUTCanopy:
         n_rows = max(np.asarray(value).size for value in query.values())
         columns = []
         for key in self.keys:
-            value = np.asarray(query.get(key, self.DEFAULTS[key]), dtype=float)
+            value = np.asarray(query.get(key, self.defaults[key]), dtype=float)
             columns.append(np.broadcast_to(value, (n_rows,)).reshape(-1))
         matrix = np.column_stack(columns)
         spectra = self._spectra_on_grid(wavelengths_nm)
