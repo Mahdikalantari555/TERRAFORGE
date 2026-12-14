@@ -17,6 +17,7 @@ jobs:
       - run: python scripts/validate_agent_skills.py
       - run: pytest -q
       - run: terraforge demo --seed 7 --steps 4 --size 12
+      - run: terraforge synth-augment --seed 7 --samples-per-class 1 --patch-size 8 --output /tmp/terraforge-synth-ci.npz
       - run: terraforge-agents list
   rust:
     runs-on: ubuntu-latest
@@ -24,3 +25,37 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --manifest-path rust/terraforge-kernels/Cargo.toml --release
+
+  synth-physical-integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Fortran compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gfortran
+      - name: Install physical and sensor dependencies
+        env:
+          PIP_RETRIES: "5"
+          PIP_DEFAULT_TIMEOUT: "120"
+        run: |
+          python -m pip install "numpy<2" "setuptools<60" wheel --retries 5 --timeout 120
+          python -m pip install --no-build-isolation pyprosail --retries 5 --timeout 120
+          python -m pip install -e '.[test,synth-sensor]' --retries 5 --timeout 120
+      - name: Install CPU PyTorch for fine-tuning bridge test
+        env:
+          PIP_RETRIES: "5"
+          PIP_DEFAULT_TIMEOUT: "120"
+        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu --retries 5 --timeout 120
+      - name: Download official Copernicus Sentinel-2 MSI SRF v5
+        run: |
+          curl --fail --location --retry 3 \
+            'https://sentiwiki.copernicus.eu/__attachments/a_ad595cc9fa0018a4e9eb28e1e234124a751149b5933b0b8b1f6b80612eaab586/sentinel-2-spectral-response-functions-v5.xlsx?cb=0735bcc384fde7424ba8d58a19c4a9dd' \
+            --output /tmp/sentinel-2-srf-v5.xlsx
+      - name: Run real PROSAIL and Sentinel-2 integration tests
+        env:
+          TERRAFORGE_S2_SRF_XLSX: /tmp/sentinel-2-srf-v5.xlsx
+        run: pytest -q tests/test_sentinel2_integration.py

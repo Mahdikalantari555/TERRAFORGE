@@ -96,3 +96,17 @@ The roadmap is organized around user-visible, independently useful releases. Fea
 
 ## Cross-cutting requirements
 Every milestone includes tests, runnable examples, documented assumptions, resource expectations, provenance, and a release note. No feature is considered complete merely because its interface or placeholder exists.
+
+
+## Integrated Synth programme
+
+**Status: implementation in progress.** The complete target capability is specified in `docs/SYNTH_MODULE_SPECIFICATION.md`. This is a workstream inside TERRAFORGE, not a separate TerraSynth product or roadmap.
+
+- [x] **S0 — Initial scientific contracts:** spectral/sensor/scene contracts, seed separation, truth/observation separation, model maturity metadata, contract validation. Full versioned scenario schema and units registry remain open.
+- [ ] **S1 — Procedural worlds:** first generic land-cover mosaics and low-frequency terrain implemented; irregular parcels, calibrated spatial statistics, heterogeneous soil fields and field-level calendars remain open.
+- [ ] **S2 — Dynamic physical state:** a reference seasonal LAI envelope/time-series interface exists; coupled daily growth, water, biomass, VWC, stress and WOFOST/PCSE adapters remain open.
+- [ ] **S3 — Physical multispectral observation:** SRF integration, generic spatial response, simplified atmosphere/noise/clouds and optional PyProSAIL adapter implemented; Py6S, calibrated SRFs/PSF, full geometry and radiometric paths remain open.
+- [ ] **S4 — Dataset and truth factory:** balanced classification chips, semantic/validity masks and NPZ export implemented; Zarr/GeoTIFF, dataset cards, multi-scale truth, provenance graph and leakage-safe split tooling remain open.
+- [ ] **S5 — Independent validation and extensions:** physical/spectral/spatiotemporal validation, sensitivity/uncertainty, synthetic-to-real, later SCOPE/LESS and new modalities.
+
+Each phase requires an executable vertical slice, tests, examples, resource measurements, documentation, and evidence appropriate to its scientific claims. The initial operational modality is multispectral optical; the generic land-cover mosaic is the first executable world and agriculture is the first detailed process domain, not a restriction on future domains. Hyperspectral, SAR, and thermal remain future extensions.

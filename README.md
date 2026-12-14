@@ -12,6 +12,7 @@ It combines:
 - **ExperimentForge** — deterministic experiments, sweeps, counterfactuals, and reports.
 - **EvidenceForge** — numerical verification, fidelity metrics, and benchmarks.
 - **NativeForge** — optional Rust acceleration with Python reference behavior.
+- **Synth** — integrated physics-aware synthetic remote-sensing scenes, LUTs, sensor sampling and ML-ready labelled augmentation.
 
 The long-term ambition is a synthetic Earth and complex-systems laboratory. The development strategy is incremental: every milestone must deliver a usable end-to-end workflow rather than only infrastructure.
 
@@ -23,6 +24,21 @@ pytest -q
 terraforge demo --seed 7 --steps 24 --size 48
 terraforge diffusion --seed 7 --steps 24 --size 48
 ```
+
+### Synthetic remote-sensing augmentation
+
+```python
+from terraforge.synth import SynthEngine, generate_classification_augmentation, save_dataset
+
+engine = SynthEngine(noise_std=0.004, cloud_probability=0.03)
+dataset = generate_classification_augmentation(
+    samples_per_class=50, patch_size=32, seed=2026, engine=engine
+)
+save_dataset(dataset, "synthetic_training.npz")
+```
+
+For the optional PROSAIL adapter: `python -m pip install -e '.[synth-physics]'`.
+See [Synth quick start](docs/SYNTH_QUICKSTART.md) and [scientific foundations](docs/SYNTH_SCIENTIFIC_FOUNDATIONS.md).
 
 ## Principles
 
@@ -40,6 +56,10 @@ TERRAFORGE is early-stage research software. Current reference processes and sen
 
 ## Documentation
 
+- [Synth module specification](docs/SYNTH_MODULE_SPECIFICATION.md)
+- [Synth implementation proposal](docs/SYNTH_IMPLEMENTATION_PROPOSAL.md)
+- [Synth quick start](docs/SYNTH_QUICKSTART.md)
+- [Synth scientific foundations](docs/SYNTH_SCIENTIFIC_FOUNDATIONS.md)
 - [Product vision and charter](docs/PRODUCT_VISION.md)
 - [System architecture](docs/ARCHITECTURE.md)
 - [Complete feature catalogue](docs/FEATURE_CATALOG.md)
