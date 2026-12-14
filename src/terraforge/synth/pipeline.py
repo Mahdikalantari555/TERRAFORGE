@@ -150,12 +150,18 @@ class SynthEngine:
                 cab_values = state_rng.uniform(20, 75, count)
                 lai[mask], cab[mask] = lai_values, cab_values
                 flat_cube = cube.reshape(-1, wl.size)
-                for idx, lv, cv, sb, br in zip(np.flatnonzero(mask), lai_values,
-                                                cab_values, soil_b, brightness):
-                    flat_cube[idx] = np.clip(
-                        self.canopy_model.simulate(
-                            CanopyParameters(float(lv), cab=float(cv),
-                                             soil_brightness=float(sb)), wl) * br, 0, 1)
+                indices = np.flatnonzero(mask)
+                if hasattr(self.canopy_model, "simulate_batch"):
+                    spectra = self.canopy_model.simulate_batch(
+                        lai_values, cab_values, soil_b, wl)
+                    flat_cube[indices] = np.clip(spectra * brightness[:, None], 0, 1)
+                else:
+                    for idx, lv, cv, sb, br in zip(indices, lai_values,
+                                                    cab_values, soil_b, brightness):
+                        flat_cube[idx] = np.clip(
+                            self.canopy_model.simulate(
+                                CanopyParameters(float(lv), cab=float(cv),
+                                                 soil_brightness=float(sb)), wl) * br, 0, 1)
             else:
                 base = self.library[material].resample(wl)
                 cube[mask] = np.clip(base[None, :]*brightness[:, None], 0, 1)

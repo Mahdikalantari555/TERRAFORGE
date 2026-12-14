@@ -1,7 +1,7 @@
 """Canopy radiative-transfer adapters and deterministic LUT construction."""
 from dataclasses import dataclass
 import numpy as np
-from .spectral import SpectralCurve, SpectralLibrary
+from .spectral import SpectralLibrary
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,11 @@ class CanopyParameters:
     relative_azimuth: float = 0.0
 
     def __post_init__(self):
+        values = (self.lai, self.cab, self.car, self.cw, self.cm,
+                  self.leaf_angle, self.soil_brightness, self.solar_zenith,
+                  self.view_zenith, self.relative_azimuth)
+        if not np.all(np.isfinite(values)):
+            raise ValueError("Canopy parameters must be finite")
         if not 0 <= self.lai <= 8 or not 0 <= self.cab <= 120 or not 0 <= self.car <= 30:
             raise ValueError("Canopy parameters outside documented reference bounds")
         if not 0.001 <= self.cw <= 0.08 or not 0.001 <= self.cm <= 0.05:
@@ -29,11 +34,7 @@ class CanopyParameters:
 
 
 class ReferenceCanopy:
-    """Beer-Lambert canopy/soil mixture used for software integration (L0).
-
-    This transparent approximation is not a replacement for PROSAIL and is not
-    empirically calibrated. Use ProSAILCanopy for a radiative-transfer pathway.
-    """
+    """Beer-Lambert canopy/soil mixture used for software integration (L0)."""
     name = "reference_beer_lambert"
     version = "1.0"
     maturity = "L0"
@@ -41,17 +42,24 @@ class ReferenceCanopy:
     def __init__(self, library=None):
         self.library = library or SpectralLibrary.procedural_reference()
 
-    def simulate(self, params: CanopyParameters, wavelengths_nm):
+    def simulate_batch(self, lai, cab, soil_brightness, wavelengths_nm, *, solar_zenith=30.0):
+        lai, cab, soil_brightness = np.broadcast_arrays(
+            np.asarray(lai, dtype=float), np.asarray(cab, dtype=float),
+            np.asarray(soil_brightness, dtype=float))
         wl = np.asarray(wavelengths_nm, dtype=float)
-        leaf = self.library["vegetation"]
-        soil = self.library["bare_soil"]
-        leaf_r = leaf.resample(wl)
-        soil_r = np.clip(soil.resample(wl) * params.soil_brightness, 0, 0.95)
-        k = 0.5 / max(np.cos(np.deg2rad(params.solar_zenith)), 0.15)
-        cover = 1.0 - np.exp(-k * params.lai)
-        cab_effect = np.exp(-max(params.cab - 40.0, 0.0) / 180.0)
-        green = leaf_r * (0.92 + 0.08*cab_effect)
-        return np.clip(cover*green + (1-cover)*soil_r, 0, 1)
+        leaf_r = self.library["vegetation"].resample(wl)
+        soil_r = self.library["bare_soil"].resample(wl)
+        k = 0.5 / max(np.cos(np.deg2rad(solar_zenith)), 0.15)
+        cover = 1.0 - np.exp(-k * lai.reshape(-1))
+        cab_effect = np.exp(-np.abs(cab.reshape(-1) - 40.0) / 180.0)
+        green = leaf_r[None, :] * (0.92 + 0.08*cab_effect[:, None])
+        soil = np.clip(soil_r[None, :] * soil_brightness.reshape(-1, 1), 0, 0.95)
+        spectra = np.clip(cover[:, None]*green + (1-cover[:, None])*soil, 0, 1)
+        return spectra.reshape(lai.shape + (wl.size,))
+
+    def simulate(self, params, wavelengths_nm):
+        return self.simulate_batch(params.lai, params.cab, params.soil_brightness,
+                                   wavelengths_nm, solar_zenith=params.solar_zenith)
 
 
 class ProSAILCanopy:
@@ -70,7 +78,6 @@ class ProSAILCanopy:
         self._typelidf = typelidf if typelidf is not None else pyprosail.Planophile
 
     def simulate(self, params: CanopyParameters, wavelengths_nm):
-        # PyProSAIL returns wavelength in micrometres and canopy reflectance.
         result = self._module.run(
             1.5, params.cab, params.car, 0.0, params.cw, params.cm,
             params.lai, params.leaf_angle, 0.01, params.solar_zenith,
@@ -102,7 +109,6 @@ class SpectralLUT:
 
 def build_lookup_table(n_samples=256, *, seed=0, model=None,
                        wavelengths_nm=None, bounds=None):
-    """Create a reproducible Latin-hypercube parameter/spectrum lookup table."""
     if n_samples < 1:
         raise ValueError("n_samples must be positive")
     model = model or ReferenceCanopy()
@@ -123,9 +129,14 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
         strata = (np.arange(n_samples) + rng.random(n_samples)) / n_samples
         rng.shuffle(strata)
         sampled[name] = low + strata*(high-low)
-    spectra = []
-    for i in range(n_samples):
-        p = CanopyParameters(**{k: float(v[i]) for k, v in sampled.items()})
-        spectra.append(model.simulate(p, wl))
+    if hasattr(model, "simulate_batch"):
+        spectra = model.simulate_batch(sampled["lai"], sampled.get("cab", 40.0),
+                                       sampled.get("soil_brightness", 1.0), wl)
+    else:
+        spectra = []
+        for i in range(n_samples):
+            params = CanopyParameters(**{k: float(v[i]) for k, v in sampled.items()})
+            spectra.append(model.simulate(params, wl))
+        spectra = np.asarray(spectra)
     return SpectralLUT(sampled, np.asarray(spectra), wl, model.name,
                        model.version, model.maturity, seed)

@@ -6,6 +6,13 @@ import numpy as np
 from .contracts import SensorBand, SensorProfile
 
 
+def _trapezoid(values, coordinates):
+    # NumPy 2.0 renamed trapz to trapezoid and removed the former alias.
+    if hasattr(np, "trapezoid"):
+        return np.trapezoid(values, coordinates)
+    return np.trapz(values, coordinates)
+
+
 @dataclass(frozen=True)
 class SpectralCurve:
     material: str
@@ -54,7 +61,6 @@ class SpectralLibrary:
     def from_csv(cls, path, *, material_column="material",
                  wavelength_column="wavelength_nm", reflectance_column="reflectance",
                  source=None, license="user-supplied; verify source terms"):
-        """Read tidy long-form CSV with material,wavelength_nm,reflectance columns."""
         grouped = {}
         with Path(path).open("r", newline="", encoding="utf-8-sig") as stream:
             reader = csv.DictReader(stream)
@@ -98,7 +104,6 @@ class SpectralLibrary:
 def sensor_profile_from_csv(path, *, name, version, source,
                              band_column="band", wavelength_column="wavelength_nm",
                              response_column="response", maturity="L1", spatial_factor=1):
-    """Load tidy SRF CSV with band,wavelength_nm,response columns."""
     grouped = {}
     with Path(path).open("r", newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
@@ -143,7 +148,7 @@ def integrate_srf(curve, band):
     values = np.interp(band.wavelengths_nm, curve.wavelengths_nm,
                        curve.reflectance, left=curve.reflectance[0],
                        right=curve.reflectance[-1])
-    denominator = np.trapz(band.response, band.wavelengths_nm)
+    denominator = _trapezoid(band.response, band.wavelengths_nm)
     if denominator <= 0:
         raise ValueError(f"Band {band.name!r} has zero integrated response")
-    return float(np.trapz(values * band.response, band.wavelengths_nm) / denominator)
+    return float(_trapezoid(values * band.response, band.wavelengths_nm) / denominator)
