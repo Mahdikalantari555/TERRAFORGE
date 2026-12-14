@@ -56,16 +56,38 @@ def _terrain(rng, size):
 
 
 def _integrate_cube(cube, wavelengths_nm, sensor):
-    spacing = np.gradient(wavelengths_nm)
+    wavelengths_nm = np.asarray(wavelengths_nm, dtype=float)
+    # Trapezoidal quadrature weights, including half-weights at both endpoints.
+    quadrature = np.zeros_like(wavelengths_nm)
+    intervals = np.diff(wavelengths_nm)
+    quadrature[:-1] += intervals / 2.0
+    quadrature[1:] += intervals / 2.0
     output = []
     for band in sensor.bands:
         response = np.interp(wavelengths_nm, band.wavelengths_nm, band.response,
                              left=0.0, right=0.0)
-        weights = response * spacing
+        weights = response * quadrature
         total = weights.sum()
         if total <= 0:
             raise ValueError(f"Sensor band {band.name!r} does not overlap model wavelengths")
         output.append(np.tensordot(cube, weights/total, axes=([-1], [0])))
+    return np.stack(output, axis=-1)
+
+
+def _apply_band_spatial_support(cube, sensor):
+    """Approximate each band native pixel integration, then resample to base GSD."""
+    h, w, _ = cube.shape
+    output = []
+    for index, band in enumerate(sensor.bands):
+        factor = band.spatial_resolution_m // sensor.base_resolution_m
+        image = _blur(cube[..., index:index+1])[..., 0]
+        if factor > 1:
+            pad_h = (-h) % factor
+            pad_w = (-w) % factor
+            padded = np.pad(image, ((0, pad_h), (0, pad_w)), mode="edge")
+            low = _block_mean(padded, factor)
+            image = np.repeat(np.repeat(low, factor, axis=0), factor, axis=1)[:h, :w]
+        output.append(image)
     return np.stack(output, axis=-1)
 
 
@@ -178,7 +200,8 @@ class SynthEngine:
                                               size=(size, size)), .85, 1.0)
         toa_cube = np.clip(cube * trans[:, :, None] + self.path_reflectance, 0, 1)
         toa_bands = _integrate_cube(toa_cube, wl, self.sensor)
-        surface_bands, toa_bands = _blur(surface_bands), _blur(toa_bands)
+        surface_bands = _apply_band_spatial_support(surface_bands, self.sensor)
+        toa_bands = _apply_band_spatial_support(toa_bands, self.sensor)
         factor = self.sensor.spatial_factor
         if factor > 1:
             surface_bands, toa_bands = (_block_mean(x, factor) for x in (surface_bands, toa_bands))
@@ -207,6 +230,9 @@ class SynthEngine:
                                "spectral_library_sources": sorted({c.source for c in self.library.curves.values()}),
                                "spectral_library_licenses": sorted({c.license for c in self.library.curves.values()}),
                                "sensor_profile_source": self.sensor.source,
+                               "base_resolution_m": self.sensor.base_resolution_m,
+                               "band_native_resolution_m": {b.name: b.spatial_resolution_m
+                                                             for b in self.sensor.bands},
                                "canopy_model": self.canopy_model.name,
                                "canopy_maturity": self.canopy_model.maturity,
                                "observation_quantity": "TOA-like reflectance approximation",

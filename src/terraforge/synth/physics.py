@@ -17,11 +17,13 @@ class CanopyParameters:
     solar_zenith: float = 30.0
     view_zenith: float = 5.0
     relative_azimuth: float = 0.0
+    solar_azimuth: float = 0.0
 
     def __post_init__(self):
         values = (self.lai, self.cab, self.car, self.cw, self.cm,
                   self.leaf_angle, self.soil_brightness, self.soil_moisture,
-                  self.solar_zenith, self.view_zenith, self.relative_azimuth)
+                  self.solar_zenith, self.view_zenith, self.relative_azimuth,
+                  self.solar_azimuth)
         if not np.all(np.isfinite(values)):
             raise ValueError("Canopy parameters must be finite")
         if not 0 <= self.lai <= 8 or not 0 <= self.cab <= 120 or not 0 <= self.car <= 30:
@@ -34,8 +36,8 @@ class CanopyParameters:
             raise ValueError("soil_moisture must be in [0, 1] (0=dry, 1=wet)")
         if not 0 <= self.solar_zenith <= 80 or not 0 <= self.view_zenith <= 60:
             raise ValueError("Illumination/view zenith outside supported bounds")
-        if not 0 <= self.relative_azimuth <= 360:
-            raise ValueError("relative_azimuth must be in [0, 360]")
+        if not 0 <= self.relative_azimuth <= 360 or not 0 <= self.solar_azimuth <= 360:
+            raise ValueError("Azimuth angles must be in [0, 360]")
 
 
 class ReferenceCanopy:
@@ -59,44 +61,63 @@ class ReferenceCanopy:
         cover = 1.0 - np.exp(-k * lai.reshape(-1))
         cab_effect = np.exp(-np.abs(cab.reshape(-1) - 40.0) / 180.0)
         green = leaf_r[None, :] * (0.92 + 0.08*cab_effect[:, None])
-        soil = np.clip(soil_r[None, :] * soil_brightness.reshape(-1, 1), 0, 0.95)
+        moisture = (np.full(lai.shape, 0.5) if soil_moisture is None
+                    else np.broadcast_to(np.asarray(soil_moisture, dtype=float), lai.shape))
+        wet_soil = self.library["water"].resample(wl)
+        soil_spectrum = (soil_r[None, :] * (1.0 - 0.35*moisture.reshape(-1, 1)) +
+                         wet_soil[None, :] * (0.35*moisture.reshape(-1, 1)))
+        soil = np.clip(soil_spectrum * soil_brightness.reshape(-1, 1), 0, 0.95)
         spectra = np.clip(cover[:, None]*green + (1-cover[:, None])*soil, 0, 1)
         return spectra.reshape(lai.shape + (wl.size,))
 
     def simulate(self, params, wavelengths_nm):
         return self.simulate_batch(params.lai, params.cab, params.soil_brightness,
-                                   wavelengths_nm, solar_zenith=params.solar_zenith)
+                                   wavelengths_nm, solar_zenith=params.solar_zenith,
+                                   soil_moisture=params.soil_moisture)
 
 
 class ProSAILCanopy:
-    """Optional adapter to PyProSAIL (PROSPECT + SAIL); maturity depends on evidence."""
+    """Optional adapter to the real PyProSAIL PROSPECT+SAIL forward model."""
     name = "pyprosail"
     version = "external"
-    maturity = "L1 adapter; not sensor calibrated"
+    maturity = "L1 physical canopy RT adapter; not sensor calibrated"
 
     def __init__(self, *, typelidf=None):
         try:
             import pyprosail
         except ImportError as exc:
-            raise ImportError("PROSAIL adapter requires the optional 'pyprosail' package. "
-                              "Install with: pip install 'terraforge-spatial[synth-physics]'") from exc
+            raise ImportError(
+                "PROSAIL adapter requires pyprosail. Install terraforge-spatial[synth-physics]."
+            ) from exc
         self._module = pyprosail
-        self._typelidf = typelidf if typelidf is not None else pyprosail.Planophile
+        # None means use each sample's numeric mean leaf angle (LIDF parameter).
+        self._typelidf = typelidf
 
     def simulate(self, params: CanopyParameters, wavelengths_nm):
+        lidf = self._typelidf if self._typelidf is not None else params.leaf_angle
+        # PyProSAIL positional contract:
+        # N, chloro, caroten, brown, EWT, LMA, psoil, LAI, hotspot,
+        # solar_zenith, solar_azimuth, view_zenith, view_azimuth, LIDF.
+        # Py6S is a separate model and must NOT be passed to pyprosail.run().
         result = self._module.run(
             1.5, params.cab, params.car, 0.0, params.cw, params.cm,
-            1.0 - params.soil_moisture, params.lai, 0.01, params.solar_zenith,
-            params.view_zenith, params.relative_azimuth, self._typelidf,
-            Py6S=True)
+            1.0 - params.soil_moisture, params.lai, 0.01,
+            params.solar_zenith, params.solar_azimuth,
+            params.view_zenith, params.relative_azimuth, lidf
+        )
         result = np.asarray(result, dtype=float)
         if result.ndim != 2 or result.shape[1] < 2:
-            raise ValueError("PyProSAIL must return wavelength/reflectance columns (Py6S=True)")
+            raise ValueError("PyProSAIL must return wavelength/reflectance columns")
         source_wl = result[:, 0] * 1000.0
         source_r = result[:, 1]
-        if not np.all(np.isfinite(source_r)):
-            raise FloatingPointError("PyProSAIL returned non-finite reflectance")
-        return np.interp(np.asarray(wavelengths_nm, dtype=float), source_wl, source_r)
+        if (not np.all(np.isfinite(source_wl)) or not np.all(np.diff(source_wl) > 0)
+                or not np.all(np.isfinite(source_r))
+                or np.any((source_r < 0) | (source_r > 1))):
+            raise FloatingPointError("PyProSAIL returned invalid wavelength/reflectance values")
+        target = np.asarray(wavelengths_nm, dtype=float)
+        if target.size and (target.min() < source_wl[0] or target.max() > source_wl[-1]):
+            raise ValueError("Requested wavelengths exceed PyProSAIL's 400–2500 nm coverage")
+        return np.interp(target, source_wl, source_r)
 
 
 @dataclass
@@ -131,7 +152,7 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
     elif isinstance(model, ReferenceCanopy):
         # These are the only parameters that affect the L0 reference spectra.
         limits = {"lai": (0.1, 7.0), "cab": (10.0, 85.0),
-                  "soil_brightness": (0.5, 1.5)}
+                  "soil_brightness": (0.5, 1.5), "soil_moisture": (0.05, 0.95)}
     elif isinstance(model, ProSAILCanopy):
         limits = {"lai": (0.1, 7.0), "cab": (10.0, 85.0),
                   "car": (1.0, 20.0), "cw": (0.005, 0.035),
@@ -150,11 +171,12 @@ def build_lookup_table(n_samples=256, *, seed=0, model=None,
         rng.shuffle(strata)
         sampled[name] = low + strata*(high-low)
     if isinstance(model, ReferenceCanopy):
-        unsupported = set(sampled) - {"lai", "cab", "soil_brightness"}
+        unsupported = set(sampled) - {"lai", "cab", "soil_brightness", "soil_moisture"}
         if unsupported:
             raise ValueError(f"ReferenceCanopy does not use LUT parameters: {sorted(unsupported)}")
         spectra = model.simulate_batch(sampled["lai"], sampled.get("cab", 40.0),
-                                       sampled.get("soil_brightness", 1.0), wl)
+                                       sampled.get("soil_brightness", 1.0), wl,
+                                       soil_moisture=sampled.get("soil_moisture"))
     else:
         if "lai" not in sampled:
             raise ValueError("LUT bounds must include lai")

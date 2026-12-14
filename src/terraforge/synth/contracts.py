@@ -8,6 +8,7 @@ class SensorBand:
     name: str
     wavelengths_nm: np.ndarray
     response: np.ndarray
+    spatial_resolution_m: int = 10
 
     def __post_init__(self):
         wl = np.asarray(self.wavelengths_nm, dtype=np.float64)
@@ -18,6 +19,8 @@ class SensorBand:
             raise ValueError("Band wavelengths must be finite and strictly increasing")
         if not np.all(np.isfinite(rsp)) or np.any(rsp < 0) or not np.any(rsp > 0):
             raise ValueError("SRF response must be finite, non-negative, and non-zero")
+        if not isinstance(self.spatial_resolution_m, int) or self.spatial_resolution_m < 1:
+            raise ValueError("spatial_resolution_m must be a positive integer")
         object.__setattr__(self, "wavelengths_nm", wl.copy())
         object.__setattr__(self, "response", rsp.copy())
 
@@ -31,12 +34,17 @@ class SensorProfile:
     maturity: str = "L0"
     source: str = "generic parameterized SRFs; not a real sensor"
     spatial_factor: int = 1
+    base_resolution_m: int = 10
 
     def __post_init__(self):
         if not self.name or not self.version or not self.bands:
             raise ValueError("Sensor profile needs a name, version, and at least one band")
         if not isinstance(self.spatial_factor, int) or self.spatial_factor < 1:
             raise ValueError("spatial_factor must be a positive integer")
+        if not isinstance(self.base_resolution_m, int) or self.base_resolution_m < 1:
+            raise ValueError("base_resolution_m must be a positive integer")
+        if any(b.spatial_resolution_m % self.base_resolution_m for b in self.bands):
+            raise ValueError("Each band resolution must be an integer multiple of base_resolution_m")
         names = [b.name for b in self.bands]
         if len(names) != len(set(names)):
             raise ValueError("Band names must be unique")

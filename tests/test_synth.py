@@ -5,7 +5,8 @@ import pytest
 from terraforge.synth import (
     LUTCanopy, ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
     generate_classification_augmentation, generic_multispectral_profile,
-    save_dataset, sensor_profile_from_csv, SynthEngine, validate_scene,
+    save_dataset, sensor_profile_from_csv, sentinel2_profile_from_xlsx,
+    SynthEngine, validate_scene,
 )
 from terraforge.synth.physics import CanopyParameters, ReferenceCanopy
 
@@ -144,26 +145,35 @@ def test_lut_canopy_surrogate_matches_exact_lut_rows_and_generates_scene():
     assert scene.metadata["canopy_model"].startswith("lut_surrogate:")
 
 
-def test_prosail_adapter_maps_parameters_and_requests_spectrum(monkeypatch):
+def test_prosail_adapter_uses_real_pyprosail_positional_contract(monkeypatch):
     import sys
     from types import SimpleNamespace
     calls = {}
-    def fake_run(*args, Py6S=False):
+    def fake_run(*args):
         calls["args"] = args
-        calls["py6s"] = Py6S
         return np.column_stack((np.linspace(.4, 2.5, 2101), np.full(2101, .25)))
     fake = SimpleNamespace(run=fake_run, Planophile=(1, 0))
     monkeypatch.setitem(sys.modules, "pyprosail", fake)
     model = ProSAILCanopy()
     params = CanopyParameters(lai=2.0, cab=42, car=10, cw=.02, cm=.01,
                               leaf_angle=60, soil_moisture=.2,
-                              solar_zenith=25, view_zenith=7, relative_azimuth=130)
+                              solar_zenith=25, solar_azimuth=15,
+                              view_zenith=7, relative_azimuth=130)
     out = model.simulate(params, [400, 500, 700])
     args = calls["args"]
+    assert len(args) == 14
     assert args[0:9] == (1.5, 42, 10, 0.0, .02, .01, .8, 2.0, .01)
-    assert args[9:12] == (25, 7, 130)
-    assert calls["py6s"] is True
+    assert args[9:14] == (25, 15, 7, 130, 60)
     np.testing.assert_allclose(out, [.25, .25, .25])
+
+
+def test_reference_canopy_responds_to_soil_moisture():
+    model = ReferenceCanopy()
+    wl = np.arange(400, 2501, 10)
+    dry = model.simulate(CanopyParameters(lai=0, soil_moisture=0), wl)
+    wet = model.simulate(CanopyParameters(lai=0, soil_moisture=1), wl)
+    assert not np.allclose(dry, wet)
+    assert wet.mean() < dry.mean()
 
 
 def test_reference_canopy_batch_matches_scalar():
@@ -195,3 +205,63 @@ def test_optional_torch_dataset_adapter():
     assert label.dtype == torch.long
     assert tuple(valid.shape) == (8, 8)
     assert tuple(semantic.shape) == (8, 8)
+
+
+
+def test_sentinel2_srf_workbook_parser_and_native_resolutions(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    from openpyxl import Workbook
+    path = tmp_path / "sentinel2_fixture.xlsx"
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    centers = {"B1": 443, "B2": 493, "B3": 560, "B4": 665, "B5": 705,
+               "B6": 740, "B7": 783, "B8": 833, "B8A": 865, "B9": 945,
+               "B10": 1375, "B11": 1610, "B12": 2200}
+    for satellite in ("S2A", "S2B", "S2C"):
+        sheet = workbook.create_sheet(f"Spectral Responses ({satellite})")
+        band_keys = list(centers)
+        sheet.append(["SR_WL"] + [f"{satellite}_SR_AV_{key}" for key in band_keys])
+        for wavelength in range(400, 2501):
+            sheet.append([wavelength] + [
+                float(np.exp(-0.5*((wavelength-centers[key])/8.0)**2))
+                for key in band_keys
+            ])
+    workbook.save(path)
+    profile = sentinel2_profile_from_xlsx(path, spacecraft="S2C", version="5.0")
+    assert len(profile.bands) == 13
+    assert profile.name == "sentinel2_s2c_msi"
+    assert profile.base_resolution_m == 10
+    assert [b.name for b in profile.bands] == [
+        "B01", "B02", "B03", "B04", "B05", "B06", "B07",
+        "B08", "B8A", "B09", "B10", "B11", "B12"
+    ]
+    assert [b.spatial_resolution_m for b in profile.bands] == [
+        60, 10, 10, 10, 20, 20, 20, 10, 20, 60, 60, 20, 20
+    ]
+    assert profile.bands[10].wavelengths_nm[np.argmax(profile.bands[10].response)] == 1375
+
+
+def test_sentinel2_profile_scene_outputs_all_bands_on_10m_grid(tmp_path):
+    pytest.importorskip("openpyxl")
+    from openpyxl import Workbook
+    path = tmp_path / "s2.xlsx"
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    centers = [443, 493, 560, 665, 705, 740, 783, 833, 865, 945, 1375, 1610, 2200]
+    keys = ["B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B8A", "B9", "B10", "B11", "B12"]
+    for sat in ("S2A", "S2B", "S2C"):
+        sheet = workbook.create_sheet(f"Spectral Responses ({sat})")
+        sheet.append(["SR_WL"] + [f"{sat}_SR_AV_{key}" for key in keys])
+        for wavelength in range(400, 2501):
+            sheet.append([wavelength] + [
+                float(np.exp(-0.5*((wavelength-center)/8.0)**2)) for center in centers
+            ])
+    workbook.save(path)
+    profile = sentinel2_profile_from_xlsx(path, spacecraft="S2A")
+    scene = SynthEngine(sensor=profile, cloud_probability=0).generate_scene(size=36, seed=4)
+    assert scene.observation.shape == (36, 36, 13)
+    assert scene.surface_reflectance.shape == (36, 36, 13)
+    assert scene.metadata["band_native_resolution_m"]["B01"] == 60
+    assert scene.metadata["band_native_resolution_m"]["B04"] == 10
+    assert scene.metadata["band_native_resolution_m"]["B12"] == 20
+    assert validate_scene(scene).passed

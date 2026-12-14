@@ -36,8 +36,14 @@ class SpectralCurve:
 
     def resample(self, wavelengths_nm):
         target = np.asarray(wavelengths_nm, dtype=np.float64)
-        return np.interp(target, self.wavelengths_nm, self.reflectance,
-                         left=self.reflectance[0], right=self.reflectance[-1])
+        if target.size and (target.min() < self.wavelengths_nm[0] or
+                            target.max() > self.wavelengths_nm[-1]):
+            raise ValueError(
+                f"Requested wavelengths [{target.min()}, {target.max()}] nm exceed "
+                f"the measured spectrum coverage [{self.wavelengths_nm[0]}, "
+                f"{self.wavelengths_nm[-1]}] nm; extrapolation is not allowed."
+            )
+        return np.interp(target, self.wavelengths_nm, self.reflectance)
 
 
 class SpectralLibrary:
@@ -152,3 +158,85 @@ def integrate_srf(curve, band):
     if denominator <= 0:
         raise ValueError(f"Band {band.name!r} has zero integrated response")
     return float(_trapezoid(values * band.response, band.wavelengths_nm) / denominator)
+
+
+
+_SENTINEL2_BANDS = ("B01", "B02", "B03", "B04", "B05", "B06", "B07",
+                    "B08", "B8A", "B09", "B10", "B11", "B12")
+_SENTINEL2_GSD = {
+    "B01": 60, "B02": 10, "B03": 10, "B04": 10, "B05": 20,
+    "B06": 20, "B07": 20, "B08": 10, "B8A": 20, "B09": 60,
+    "B10": 60, "B11": 20, "B12": 20,
+}
+
+
+def sentinel2_profile_from_xlsx(path, *, spacecraft="S2A", version="5.0"):
+    """Load official Copernicus MSI average SRFs from its published workbook.
+
+    The workbook is distributed by Copernicus/SentiWiki and is intentionally
+    not bundled here. The caller must supply the exact downloaded version.
+    """
+    spacecraft = str(spacecraft).upper()
+    if spacecraft not in {"S2A", "S2B", "S2C"}:
+        raise ValueError("spacecraft must be one of S2A, S2B, or S2C")
+    try:
+        from openpyxl import load_workbook
+    except ImportError as exc:
+        raise ImportError(
+            "Reading the official Sentinel-2 SRF workbook requires openpyxl; "
+            "install terraforge-spatial[synth-sensor]."
+        ) from exc
+    workbook = load_workbook(path, read_only=True, data_only=True)
+    sheet_name = f"Spectral Responses ({spacecraft})"
+    if sheet_name not in workbook.sheetnames:
+        raise ValueError(f"Official SRF workbook is missing sheet {sheet_name!r}")
+    rows = workbook[sheet_name].iter_rows(values_only=True)
+    header = None
+    data_rows = []
+    required_columns = {"SR_WL"} | {f"{spacecraft}_SR_AV_{band}" for band in
+                                    ("B1", "B2", "B3", "B4", "B5", "B6", "B7",
+                                     "B8", "B8A", "B9", "B10", "B11", "B12")}
+    for row in rows:
+        values = list(row)
+        if header is None:
+            normalized = {str(value).strip(): i for i, value in enumerate(values)
+                          if value is not None}
+            if required_columns.issubset(normalized):
+                header = normalized
+            continue
+        wavelength = values[header["SR_WL"]] if header["SR_WL"] < len(values) else None
+        if wavelength is None:
+            continue
+        data_rows.append(values)
+    workbook.close()
+    if not data_rows:
+        raise ValueError(f"No spectral response samples found in {sheet_name!r}")
+    bands = []
+    for band_name in _SENTINEL2_BANDS:
+        column_name = f"{spacecraft}_SR_AV_B{band_name[1:].lstrip('0')}"
+        if column_name not in header:
+            raise ValueError(f"Official SRF workbook is missing column {column_name!r}")
+        pairs = []
+        for row in data_rows:
+            if header["SR_WL"] >= len(row) or header[column_name] >= len(row):
+                continue
+            wavelength, response = row[header["SR_WL"]], row[header[column_name]]
+            if wavelength is not None and response is not None:
+                pairs.append((float(wavelength), float(response)))
+        pairs.sort()
+        wavelengths, response = np.asarray(pairs, dtype=float).T
+        bands.append(SensorBand(
+            band_name, wavelengths, response,
+            spatial_resolution_m=_SENTINEL2_GSD[band_name]
+        ))
+    return SensorProfile(
+        name=f"sentinel2_{spacecraft.lower()}_msi",
+        version=str(version),
+        bands=tuple(bands),
+        radiometric_quantity="surface_reflectance_or_toa_reflectance_by_pipeline",
+        maturity="L1 official average SRF + nominal native GSD; atmosphere/MTF not flight-calibrated",
+        source=("Copernicus Sentinel-2 MSI SRF workbook COPE-GSEG-EOPG-TN-15-0007 "
+                f"version {version}; average detector responses; spacecraft {spacecraft}"),
+        spatial_factor=1,
+        base_resolution_m=10,
+    )

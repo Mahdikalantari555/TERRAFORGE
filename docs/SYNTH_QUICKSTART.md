@@ -100,3 +100,38 @@ library = SpectralLibrary.from_csv(
 ```
 
 The built-in spectra and generic sensor are demonstration priors only. For scientific use, supply measured spectra and the official SRF of the sensor being studied. See [scientific foundations](SYNTH_SCIENTIFIC_FOUNDATIONS.md).
+
+
+## Sentinel-2 MSI profile (official SRFs)
+
+Download the official Copernicus MSI SRF workbook (version 5.0) from the
+[SentiWiki S2 document library](https://sentiwiki.copernicus.eu/web/s2-documents)
+(file: `sentinel-2-spectral-response-functions-v5.xlsx`). Then install the
+optional workbook reader and load the spacecraft-specific average SRFs:
+
+```bash
+pip install -e '.[synth-sensor,synth-physics]'
+```
+
+```python
+from terraforge.synth import (
+    ProSAILCanopy, SynthEngine, sentinel2_profile_from_xlsx,
+)
+
+sensor = sentinel2_profile_from_xlsx(
+    "sentinel-2-spectral-response-functions-v5.xlsx",
+    spacecraft="S2A",  # S2A, S2B, or S2C
+    version="5.0",
+)
+engine = SynthEngine(sensor=sensor, canopy_model=ProSAILCanopy())
+scene = engine.generate_scene(size=120, seed=7)
+# 13 MSI bands, represented on a common 10 m grid.
+# B05/B06/B07/B8A/B11/B12 are integrated at 20 m support;
+# B01/B09/B10 are integrated at 60 m support before resampling.
+```
+
+The 20 m and 60 m bands are pixel-area averaged and then nearest-neighbour
+resampled to the common 10 m grid. This represents nominal native GSD, not the
+measured band-specific PSF/MTF or the complete L1C resampling chain. The output
+is a research observation simulation, not an ESA Level-1C/Level-2A product.
+The atmospheric path remains the explicitly marked simplified L0 model.

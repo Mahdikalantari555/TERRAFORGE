@@ -53,7 +53,7 @@ The reference canopy model uses an explicit soil spectral curve and a Beer–Lam
 
 The PyProSAIL adapter maps `psoil = 1 - soil_moisture`: `soil_moisture=0` is dry soil and `soil_moisture=1` is wet soil, while PyProSAIL's `psoil=0` denotes wet and `psoil=1` dry. The wrapper uses its bundled dry/wet soil spectra; it does not yet accept arbitrary measured soil endmembers. The L0 reference canopy has a separate soil-brightness parameter. These parameters are deliberately not conflated.
 
-The current atmosphere is a simple transmittance-plus-path-reflectance approximation (L0). Py6S/6S is the preferred next atmospheric adapter: it supports wavelength- and geometry-dependent radiative-transfer calculations and can be parameterized with atmospheric profiles and ground reflectance. It is not silently approximated by the L0 pathway.
+The current atmosphere is a simple transmittance-plus-path-reflectance approximation (L0). Py6S/6S remains a required next adapter for sensor-specific atmospheric radiative transfer: it supports wavelength/filter- and geometry-dependent calculations with atmospheric profiles, aerosol optical thickness and measured ground spectra. It is not silently approximated by the L0 pathway.
 
 ## 3. Spectral libraries and licensing
 
@@ -70,9 +70,9 @@ The built-in `procedural_reference` library is a parameterized teaching prior (L
 
 A sensor profile contains per-band wavelength/response arrays. The generator integrates the high-resolution spectrum against each SRF; it does not select the nearest wavelength or use nominal band centers as a substitute for SRFs.
 
-The default `generic_broadband` profile uses Gaussian approximations and is L0. It is not a Sentinel-2, Landsat, EnMAP or other flight-sensor profile. For sensor-specific work, load the official SRF for the exact spacecraft/unit and version. Sentinel-2 MSI response functions are published by ESA and have unit-specific (A/B/C) and detector-level variants. A sensor claim requires the correct SRF, radiometric convention, spatial response, processing level and independent comparison.
+The default `generic_broadband` profile uses Gaussian approximations and is L0. It is not a Sentinel-2, Landsat, EnMAP or other flight-sensor profile. `sentinel2_profile_from_xlsx` reads the official Copernicus MSI SRF workbook (average detector responses for S2A/S2B/S2C), including all 13 bands and nominal 10/20/60 m native GSD. Use the exact workbook version required by the product processing baseline; version 5.0 was released in August 2026 and is associated with PB 05.13. The profile does not include detector-level SRF variability. A sensor claim also requires the correct radiometric convention, measured spatial response, processing level and independent comparison.
 
-A 3x3 normalized kernel approximates spatial blur; optional block averaging represents coarser pixel support. This is a deliberately small PSF reference, not a measured instrument modulation-transfer function. Ground-truth masks are aggregated with a majority rule rather than interpolated as continuous values.
+A 3x3 normalized kernel approximates spatial blur; optional block averaging represents coarser pixel support. For Sentinel-2, bands are integrated at their nominal native GSD (10/20/60 m) and the 20/60 m bands are area-averaged then nearest-neighbour resampled to the common 10 m grid. This is a GSD-aware reference, not the official L1C resampling chain or a measured band-specific PSF/MTF. Ground-truth masks are aggregated with a majority rule rather than interpolated as continuous values.
 
 ## 5. Lookup tables and hybrid learning
 
@@ -115,6 +115,7 @@ Synthetic data must never be placed in the real test set. Synthetic samples are 
 | Reference canopy | Beer–Lambert canopy/soil mixture | L0 | PROSAIL equivalence |
 | PyProSAIL adapter | Optional PROSPECT+SAIL call | L1 adapter | Empirical sensor calibration |
 | Generic SRFs | Gaussian band responses | L0 | Flight-sensor SRFs |
+| Sentinel-2 MSI SRFs | Official S2A/B/C average SRF workbook import; 13 bands | L1 sensor spectral contract | Detector-level variability / flight-calibrated end-to-end response |
 | Atmosphere | Transmittance/path-radiance approximation | L0 | 6S atmospheric transfer |
 | Spatial response | Normalized 3x3 blur + optional block mean | L0 | Instrument-specific measured PSF |
 | LUT | Latin-hypercube sampler | L1 software contract | Calibrated priors |
@@ -122,7 +123,7 @@ Synthetic data must never be placed in the real test set. Synthetic samples are 
 
 ## 8. Next scientific gates
 
-- Add official sensor SRF importers with exact spacecraft/version provenance.
+- Add detector-level official sensor SRFs with exact spacecraft/detector/version provenance.
 - Add a Py6S adapter and atmosphere-aware radiance/reflectance pathways.
 - Add measured soil/vegetation endmember mixing with documented spatial support.
 - Add PCSE/WOFOST process adapters for temporally coherent crop dynamics.

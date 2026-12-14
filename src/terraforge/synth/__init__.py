@@ -4,7 +4,7 @@ from .datasets import ClassificationDataset, generate_classification_augmentatio
 from .physics import CanopyParameters, LUTCanopy, ProSAILCanopy, ReferenceCanopy, build_lookup_table
 from .pipeline import SynthEngine
 from .spectral import (SpectralCurve, SpectralLibrary, generic_multispectral_profile,
-                       sensor_profile_from_csv)
+                       sensor_profile_from_csv, sentinel2_profile_from_xlsx)
 from .validation import SceneValidation, validate_scene
 
 __all__ = [
@@ -12,5 +12,5 @@ __all__ = [
     "SceneValidation", "SensorBand", "SensorProfile", "SpectralCurve",
     "SpectralLibrary", "SynthEngine", "SyntheticScene", "build_lookup_table",
     "generate_classification_augmentation", "generic_multispectral_profile",
-    "save_dataset", "sensor_profile_from_csv", "validate_scene",
+    "save_dataset", "sensor_profile_from_csv", "sentinel2_profile_from_xlsx", "validate_scene",
 ]
