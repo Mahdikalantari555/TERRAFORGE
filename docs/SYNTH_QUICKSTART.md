@@ -60,7 +60,7 @@ physical_engine = SynthEngine(canopy_model=ProSAILCanopy())
 scene = physical_engine.generate_scene(size=64, seed=7)
 ```
 
-PyProSAIL requires a Fortran compiler on many Linux installations; see its documentation before installing.
+PyProSAIL 1.1.x compiles its Fortran model and requires a Fortran compiler on many Linux installations; see its installation notes before installing.
 
 Use a precomputed LUT as a fast canopy surrogate:
 

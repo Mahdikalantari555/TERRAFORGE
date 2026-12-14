@@ -40,7 +40,7 @@ The observation path is forward-only. Labels are taken from the world generator 
 
 ### PROSPECT / SAIL / PROSAIL
 
-PROSPECT models leaf optical properties from biochemical and structural parameters; SAIL models canopy bidirectional reflectance. Their combination (PROSAIL) is a widely used canopy reflectance model and has a substantial history in vegetation characterization and retrieval. The first adapter is `ProSAILCanopy`, backed by the optional PyProSAIL interface. It is intentionally not imported by the core package.
+PROSPECT models leaf optical properties from biochemical and structural parameters; SAIL models canopy bidirectional reflectance. Their combination (PROSAIL) is a widely used canopy reflectance model and has a substantial history in vegetation characterization and retrieval. The first adapter is `ProSAILCanopy`, backed by the optional PyProSAIL 1.1.x interface. It is intentionally not imported by the core package.
 
 - Jacquemoud, S., & Baret, F. (1990). PROSPECT: A model of leaf optical properties spectra. *Remote Sensing of Environment, 34*(2), 75–91. https://doi.org/10.1016/0034-4257(90)90100-Z
 - Jacquemoud, S., et al. (2009). PROSPECT + SAIL models: A review of use for vegetation characterization. *Remote Sensing of Environment, 113*, S56–S66. https://doi.org/10.1016/j.rse.2008.01.026
@@ -51,7 +51,7 @@ PyProSAIL is an LGPL Python interface to the Fortran implementation. Users shoul
 
 The reference canopy model uses an explicit soil spectral curve and a Beer–Lambert canopy/soil mixture, but is marked L0. It is a transparent integration baseline, not a validated radiative-transfer solution. PyProSAIL currently uses its own soil assumptions in the wrapped model; its adapter does not pretend that an arbitrary measured soil spectrum is injected into SAIL.
 
-The PyProSAIL adapter maps `psoil = 1 - soil_moisture`: `soil_moisture=0` is dry soil and `soil_moisture=1` is wet soil, while PyProSAIL's `psoil=0` denotes wet and `psoil=1` dry. The wrapper uses its bundled dry/wet soil spectra; it does not yet accept arbitrary measured soil endmembers. The L0 reference canopy has a separate soil-brightness parameter. These parameters are deliberately not conflated.
+The PyProSAIL 1.1.x adapter calls the actual `run(n,cab,car,cbrown,cw,cm,psoil,lai,hspot,tts,tto,psi,typelidf,lidfa,lidfb)` API, using Campbell LIDF (`typelidf=2`) and the numeric mean leaf angle. It passes relative azimuth directly as `psi`. It maps `psoil = 1 - soil_moisture`: `soil_moisture=0` is dry soil and `soil_moisture=1` is wet soil, while `psoil=0` denotes wet and `psoil=1` dry. The wrapper uses bundled dry/wet soil spectra and does not expose a soil-brightness multiplier or arbitrary measured soil endmembers. The separate `soil_brightness` field is therefore only active in the L0 reference canopy, not in this PyProSAIL adapter.
 
 The current atmosphere is a simple transmittance-plus-path-reflectance approximation (L0). Py6S/6S remains a required next adapter for sensor-specific atmospheric radiative transfer: it supports wavelength/filter- and geometry-dependent calculations with atmospheric profiles, aerosol optical thickness and measured ground spectra. It is not silently approximated by the L0 pathway.
 
