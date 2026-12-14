@@ -104,7 +104,7 @@ def test_real_prosail_lut_to_512px_sentinel2_scene_and_fewshot_augmentation():
         samples_per_class=3, patch_size=32, seed=20261215, engine=engine
     )
     assert fewshot.images.shape == (15, 32, 32, 13)
-    np.testing.assert_array_equal(np.bincount(fewshot.labels, minlength=6)[1:6],
+    np.testing.assert_array_equal(np.bincount(fewshot.labels, minlength=5),
                                   np.full(5, 3))
     assert fewshot.semantic_masks.shape == (15, 32, 32)
     assert fewshot.valid_masks.shape == (15, 32, 32)
