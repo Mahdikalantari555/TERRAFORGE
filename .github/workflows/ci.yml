@@ -48,6 +48,9 @@ jobs:
           curl --fail --location --retry 3 \
             'https://sentiwiki.copernicus.eu/__attachments/a_ad595cc9fa0018a4e9eb28e1e234124a751149b5933b0b8b1f6b80612eaab586/sentinel-2-spectral-response-functions-v5.xlsx?cb=0735bcc384fde7424ba8d58a19c4a9dd' \
             --output /tmp/sentinel-2-srf-v5.xlsx
+      - name: Inspect installed PyProSAIL API contract
+        run: |
+          python -c "import inspect, pyprosail; print('module:', pyprosail.__file__); print('signature:', inspect.signature(pyprosail.run)); print('doc:', pyprosail.run.__doc__); print('Planophile:', pyprosail.Planophile)"
       - name: Run real PROSAIL and Sentinel-2 integration tests
         env:
           TERRAFORGE_S2_SRF_XLSX: /tmp/sentinel-2-srf-v5.xlsx
