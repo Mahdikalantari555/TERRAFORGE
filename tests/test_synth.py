@@ -544,3 +544,37 @@ def test_classification_dataset_metadata_includes_spatial_resolutions():
     assert res_map["B04"] == 10
     assert res_map["B12"] == 20
     assert set(res_map.keys()) == set(ds.band_names)
+
+
+def test_parcel_world_mode_is_deterministic_and_preserves_center_class():
+    eng = SynthEngine(world_mode="parcels", cloud_probability=0.0)
+    a = eng.generate_scene(size=64, seed=19, center_class=2)
+    b = eng.generate_scene(size=64, seed=19, center_class=2)
+    np.testing.assert_array_equal(a.truth["land_cover"], b.truth["land_cover"])
+    np.testing.assert_array_equal(a.observation, b.observation)
+    assert a.metadata["world_mode"] == "parcels"
+    assert a.truth["land_cover"][32, 32] == 2
+    assert validate_scene(a).passed
+    with pytest.raises(ValueError):
+        SynthEngine(world_mode="invalid")
+
+
+def test_cli_synth_augment_world_mode_parcels(tmp_path, monkeypatch, capsys):
+    from terraforge import cli
+    out_file = tmp_path / "parcels.npz"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "terraforge", "synth-augment",
+            "--sensor", "sentinel2-nominal",
+            "--world-mode", "parcels",
+            "--samples-per-class", "1",
+            "--patch-size", "16",
+            "--seed", "12",
+            "--output", str(out_file),
+        ],
+    )
+    cli.main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["world_mode"] == "parcels"
+    assert payload["images"] == [5, 16, 16, 13]

@@ -76,11 +76,21 @@ terraforge synth-augment \
   --cloud-probability 0.02 \
   --solar-zenith 30.0 \
   --day-of-year 180 \
+  --world-mode parcels \
   --seed 2026 \
   --output synthetic_training.npz
 ```
 
-Supported `--sensor` choices are `generic`, `sentinel2-nominal`, `csv`, and `s2-xlsx` (with `--srf-path` and `--spacecraft S2A|S2B|S2C` for external SRFs). Pass `--model prosail-lut --lut-samples 64` to build a PyProSAIL LUT surrogate when `synth-physics` is installed.
+Supported `--sensor` choices are `generic`, `sentinel2-nominal`, `csv`, and `s2-xlsx` (with `--srf-path` and `--spacecraft S2A|S2B|S2C` for external SRFs). Pass `--world-mode parcels` for rectangular rotated/axis-aligned parcel mosaics (default `voronoi`) and `--model prosail-lut --lut-samples 64` to build a PyProSAIL LUT surrogate when `synth-physics` is installed.
+
+To benchmark synthetic data against a local real scene NPZ (e.g. exported via `GeoDataEngine`, with zero downloads inside TERRAFORGE), run:
+
+```bash
+python examples/evaluate_synth_vs_real.py \
+  --real-npz path/to/real_s2_chip.npz \
+  --sensor sentinel2-nominal \
+  --model reference
+```
 
 Run the scene engine with the PROSAIL canopy adapter (optional dependency):
 

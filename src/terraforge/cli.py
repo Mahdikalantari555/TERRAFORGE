@@ -29,6 +29,7 @@ def main():
     s.add_argument("--cloud-probability", type=float, default=0.02)
     s.add_argument("--solar-zenith", type=float, default=30.0)
     s.add_argument("--day-of-year", type=int, default=180)
+    s.add_argument("--world-mode", choices=("voronoi", "parcels"), default="voronoi")
     a = p.parse_args()
     if a.cmd == "demo":
         r = Experiment(AgriculturalGrowth(a.size, a.size, disturbance_probability=.002), a.steps, a.seed).run()
@@ -71,6 +72,7 @@ def main():
             noise_std=a.noise_std,
             cloud_probability=a.cloud_probability,
             solar_zenith=a.solar_zenith,
+            world_mode=a.world_mode,
         )
         dataset = generate_classification_augmentation(
             samples_per_class=a.samples_per_class,
@@ -92,6 +94,7 @@ def main():
             "day_of_year": a.day_of_year,
             "noise_std": engine.noise_std,
             "cloud_probability": engine.cloud_probability,
+            "world_mode": engine.world_mode,
         }
     print(json.dumps(out, indent=2, sort_keys=True))
 
