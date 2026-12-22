@@ -107,6 +107,9 @@ def generate_classification_augmentation(*, samples_per_class=100, patch_size=32
                                    "spectral_library_sources": sorted({c.source for c in engine.library.curves.values()}),
                                    "spectral_library_licenses": sorted({c.license for c in engine.library.curves.values()}),
                                    "sensor_profile_source": engine.sensor.source,
+                                   "base_resolution_m": engine.sensor.base_resolution_m,
+                                   "band_native_resolution_m": {b.name: b.spatial_resolution_m
+                                                                for b in engine.sensor.bands},
                                    "noise_std": engine.noise_std,
                                    "cloud_probability": engine.cloud_probability,
                                    "atmosphere_transmittance": engine.atmosphere_transmittance,

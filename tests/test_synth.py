@@ -497,3 +497,50 @@ def test_cli_synth_augment_sentinel2_nominal(tmp_path, monkeypatch, capsys):
     loaded = load_dataset(out_file)
     assert loaded.images.shape == (5, 8, 8, 13)
     assert len(loaded.band_names) == 13
+
+
+def test_procedural_l0_water_concrete_and_bare_soil_priors():
+    lib = SpectralLibrary.procedural_reference()
+    water = lib["water"]
+    w_blue, w_green, w_red, w_nir, w_swir1, w_swir2 = water.resample(
+        [490, 560, 665, 842, 1610, 2190]
+    )
+    ndvi = (w_nir - w_red) / (w_nir + w_red)
+    ndwi = (w_green - w_nir) / (w_green + w_nir)
+    assert 0.025 <= w_blue <= 0.04
+    assert 0.035 <= w_green <= 0.05
+    assert 0.015 <= w_red <= 0.03
+    assert w_nir < 0.012
+    assert w_swir1 < 0.006 and w_swir2 < 0.006
+    assert ndvi < -0.25
+    assert ndwi > 0.25
+
+    concrete = lib["concrete"]
+    c_vals = concrete.resample([490, 560, 665, 842, 1610, 2190])
+    assert np.all((c_vals >= 0.24) & (c_vals <= 0.32))
+    assert np.all(np.diff(c_vals) >= 0)
+
+    soil = lib["bare_soil"]
+    s_blue, s_green, s_red, s_nir, s_swir1, s_2160, s_2205, s_2400 = soil.resample(
+        [490, 560, 665, 842, 1610, 2160, 2205, 2400]
+    )
+    assert 0.15 <= s_blue < s_green < s_red < s_nir < s_swir1 <= 0.33
+    assert s_2205 < s_2160
+    assert s_2400 < s_swir1
+    assert soil.source.endswith("v3 (L0)")
+
+
+def test_classification_dataset_metadata_includes_spatial_resolutions():
+    sensor = sentinel2_nominal_profile()
+    ds = generate_classification_augmentation(
+        samples_per_class=1,
+        patch_size=8,
+        seed=17,
+        engine=SynthEngine(sensor=sensor, cloud_probability=0.0),
+    )
+    assert ds.metadata["base_resolution_m"] == 10
+    res_map = ds.metadata["band_native_resolution_m"]
+    assert res_map["B01"] == 60
+    assert res_map["B04"] == 10
+    assert res_map["B12"] == 20
+    assert set(res_map.keys()) == set(ds.band_names)

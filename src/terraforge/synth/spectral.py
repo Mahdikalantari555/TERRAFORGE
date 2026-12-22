@@ -123,23 +123,37 @@ class SpectralLibrary:
             - 0.13 * np.exp(-0.5 * ((wl - 2100.0) / 55.0) ** 2)
             - 0.05 * np.exp(-0.5 * ((wl - 2300.0) / 45.0) ** 2)
         )
-        # Bare soil (L0 prior): steady concave rise VIS->SWIR with weak clay/OH dip at 2205nm.
+        # Bare soil (L0 prior): typical sunlit mineral soil (~0.15-0.32) rising smoothly
+        # VIS->SWIR1 with water dips at 1410/1910nm, slight clay/OH dip near 2205nm,
+        # and gentle drop toward 2400nm.
         soil = (
-            0.065
-            + 0.30 * (1.0 - np.exp(-(wl - 400.0) / 950.0))
-            - 0.03 * np.exp(-0.5 * ((wl - 1410.0) / 35.0) ** 2)
-            - 0.04 * np.exp(-0.5 * ((wl - 1910.0) / 45.0) ** 2)
-            - 0.03 * np.exp(-0.5 * ((wl - 2205.0) / 35.0) ** 2)
+            0.150
+            + 0.195 * (1.0 - np.exp(-(wl - 400.0) / 680.0))
+            - 0.040 * np.exp(-0.5 * ((wl - 1410.0) / 40.0) ** 2)
+            - 0.050 * np.exp(-0.5 * ((wl - 1910.0) / 50.0) ** 2)
+            - 0.030 * np.exp(-0.5 * ((wl - 2205.0) / 35.0) ** 2)
+            - 0.075 * sigmoid((wl - 2280.0) / 95.0)
         )
-        water = 0.025 * np.exp(-((wl - 500.0) / 260.0) ** 2) + 0.002
-        built = 0.20 + 0.000025 * (wl - 400.0)
+        # Optical water (L0 prior): clean-to-coastal/river water with blue ~0.033,
+        # green peak ~0.042 (530-560nm), red ~0.018, NIR < 0.010, SWIR < 0.006.
+        water = (
+            (
+                0.014 * np.exp(-0.5 * ((wl - 490.0) / 70.0) ** 2)
+                + 0.029 * np.exp(-0.5 * ((wl - 550.0) / 60.0) ** 2)
+                + 0.013 * np.exp(-0.5 * ((wl - 650.0) / 48.0) ** 2)
+            )
+            * (1.0 - 0.90 * sigmoid((wl - 725.0) / 28.0))
+            + 0.0018
+        )
+        # Impervious concrete/built-up (L0 prior): ~0.24-0.32 rising gently VIS->SWIR.
+        built = 0.24 + 0.000038 * (wl - 400.0)
         asphalt = 0.055 + 0.000012 * (wl - 400.0)
         curves = {
             "vegetation": vegetation, "dry_vegetation": dry, "bare_soil": soil,
             "water": water, "concrete": built, "asphalt": asphalt,
         }
         return cls({name: SpectralCurve(name, wl, np.clip(values, 0.0, 0.95),
-                                         "TERRAFORGE procedural spectral prior v2 (L0)",
+                                         "TERRAFORGE procedural spectral prior v3 (L0)",
                                          "MIT code; generated parameters, not measured data", "L0")
                     for name, values in curves.items()})
 
