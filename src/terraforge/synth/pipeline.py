@@ -39,10 +39,14 @@ def _smooth_cloud_mask(rng, shape, probability):
     return field >= np.quantile(field, 1.0 - probability)
 
 
+_CLASS_PROBS = np.array([0.12, 0.34, 0.24, 0.18, 0.12], dtype=float)
+WORLD_MODES = ("voronoi", "parcels")
+
+
 def _spatially_coherent_labels(rng, size, center_class=None, center_block=1):
     n_centers = max(8, size//3)
     centers = rng.integers(0, size, size=(n_centers, 2))
-    labels_for_centers = rng.choice(5, size=n_centers, p=[.12, .34, .24, .18, .12])
+    labels_for_centers = rng.choice(5, size=n_centers, p=_CLASS_PROBS)
     if center_class is not None:
         centers = np.vstack([centers, [size//2, size//2]])
         labels_for_centers = np.append(labels_for_centers, int(center_class))
@@ -54,6 +58,113 @@ def _spatially_coherent_labels(rng, size, center_class=None, center_block=1):
         block = max(1, int(center_block))
         start = (size // block // 2) * block
         labels[start:start+block, start:start+block] = int(center_class)
+    return labels
+
+
+def _parcel_labels(rng, size, center_class=None, center_block=1):
+    """Generate a rotated/axis-aligned rectangular parcel mosaic via BSP."""
+    if rng.random() < 0.25:
+        theta = 0.0
+        pad = size
+    else:
+        theta = float(rng.uniform(-np.pi / 4.0, np.pi / 4.0))
+        cos_t = float(np.cos(theta))
+        sin_t = float(np.sin(theta))
+        pad = int(np.ceil(size * (abs(cos_t) + abs(sin_t)))) + 2
+
+    canvas = np.empty((pad, pad), dtype=np.uint8)
+    min_side = max(2, int(round(0.8 * (size ** 0.52))))
+    max_leaf = max(min_side * 2, int(round(min_side * 3.0)))
+    max_depth = 8 if size >= 256 else 7 if size >= 64 else 5
+    road_w = max(1, min(2, size // 160))
+
+    stack = [(0, pad, 0, pad, 0)]
+    roads = []
+    while stack:
+        y0, y1, x0, x1, depth = stack.pop()
+        h = y1 - y0
+        w = x1 - x0
+        can_split_y = h >= 2 * min_side
+        can_split_x = w >= 2 * min_side
+        stop = (
+            depth >= max_depth
+            or (not can_split_y and not can_split_x)
+            or (depth >= 2 and h <= max_leaf and w <= max_leaf and rng.random() < 0.35)
+        )
+        if stop:
+            canvas[y0:y1, x0:x1] = int(rng.choice(5, p=_CLASS_PROBS))
+            continue
+
+        if can_split_y and can_split_x:
+            split_y = rng.random() < (h / (h + w))
+        else:
+            split_y = can_split_y
+
+        if split_y:
+            pos = int(rng.integers(y0 + min_side, y1 - min_side + 1))
+            stack.append((y0, pos, x0, x1, depth + 1))
+            stack.append((pos, y1, x0, x1, depth + 1))
+            if size >= 32 and depth <= 2 and rng.random() < 0.4:
+                roads.append((True, y0, y1, x0, x1, pos))
+        else:
+            pos = int(rng.integers(x0 + min_side, x1 - min_side + 1))
+            stack.append((y0, y1, x0, pos, depth + 1))
+            stack.append((y0, y1, pos, x1, depth + 1))
+            if size >= 32 and depth <= 2 and rng.random() < 0.4:
+                roads.append((False, y0, y1, x0, x1, pos))
+
+    half_road = road_w // 2
+    for is_horiz, y0, y1, x0, x1, pos in roads:
+        if is_horiz:
+            r0 = max(y0, pos - half_road)
+            r1 = min(y1, r0 + road_w)
+            canvas[r0:r1, x0:x1] = 3
+        else:
+            c0 = max(x0, pos - half_road)
+            c1 = min(x1, c0 + road_w)
+            canvas[y0:y1, c0:c1] = 3
+
+    if theta == 0.0:
+        labels = canvas
+    else:
+        half = 0.5 * (size - 1)
+        offset = 0.5 * (pad - 1)
+        coords = np.arange(size, dtype=np.float32) - half
+        dy = coords[:, None]
+        dx = coords[None, :]
+        ry = np.rint(cos_t * dy - sin_t * dx + offset).astype(np.int32)
+        rx = np.rint(sin_t * dy + cos_t * dx + offset).astype(np.int32)
+        np.clip(ry, 0, pad - 1, out=ry)
+        np.clip(rx, 0, pad - 1, out=rx)
+        labels = canvas[ry, rx]
+
+    if size >= 48 and rng.random() < 0.45:
+        half_w = max(0.75, min(3.5, size / 160.0))
+        horizontal = bool(rng.integers(0, 2))
+        t = np.linspace(0.0, 1.0, size)
+        base = rng.uniform(0.2, 0.8) * size
+        amp1 = rng.uniform(0.04, 0.14) * size
+        amp2 = rng.uniform(0.01, 0.05) * size
+        freq1 = rng.uniform(0.6, 1.5)
+        freq2 = rng.uniform(1.8, 3.5)
+        phase1 = rng.uniform(0.0, 2.0 * np.pi)
+        phase2 = rng.uniform(0.0, 2.0 * np.pi)
+        center = (
+            base
+            + amp1 * np.sin(2.0 * np.pi * freq1 * t + phase1)
+            + amp2 * np.sin(2.0 * np.pi * freq2 * t + phase2)
+        )
+        grid = np.arange(size, dtype=np.float32)
+        if horizontal:
+            river_mask = np.abs(grid[:, None] - center[None, :]) <= half_w
+        else:
+            river_mask = np.abs(grid[None, :] - center[:, None]) <= half_w
+        labels[river_mask] = 0
+
+    if center_class is not None:
+        block = max(1, int(center_block))
+        start = (size // block // 2) * block
+        labels[start:start + block, start:start + block] = int(center_class)
     return labels
 
 
@@ -189,6 +300,7 @@ class SynthEngine:
     atmosphere_transmittance: float = 0.96
     path_reflectance: float = 0.008
     solar_zenith: float = 30.0
+    world_mode: str = "voronoi"
 
     def __post_init__(self):
         self.library = self.library or SpectralLibrary.procedural_reference()
@@ -200,6 +312,8 @@ class SynthEngine:
             raise ValueError("Invalid simplified atmospheric parameters")
         if not np.isfinite(self.solar_zenith) or not 0 <= self.solar_zenith <= 80:
             raise ValueError("solar_zenith must be in [0, 80] degrees")
+        if self.world_mode not in WORLD_MODES:
+            raise ValueError(f"world_mode must be one of {list(WORLD_MODES)}")
 
     def _simulate_batch_supports_solar_zenith(self):
         params = inspect.signature(self.canopy_model.simulate_batch).parameters
@@ -220,8 +334,12 @@ class SynthEngine:
         atmosphere_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 3]))
         noise_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 4]))
         cloud_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 5]))
-        labels = _spatially_coherent_labels(
-            world_rng, size, center_class, center_block=self.sensor.spatial_factor)
+        if self.world_mode == "parcels":
+            labels = _parcel_labels(
+                world_rng, size, center_class, center_block=self.sensor.spatial_factor)
+        else:
+            labels = _spatially_coherent_labels(
+                world_rng, size, center_class, center_block=self.sensor.spatial_factor)
         elevation, terrain_illumination = _terrain(world_rng, size)
         wl = np.arange(400.0, 2501.0, 5.0)
         cube = np.empty((size, size, wl.size), dtype=np.float32)
@@ -307,6 +425,7 @@ class SynthEngine:
                               {"generator": "terraforge.synth", "schema_version": "1.0",
                                "seed": int(seed), "day_of_year": int(day_of_year),
                                "solar_zenith": float(self.solar_zenith),
+                               "world_mode": self.world_mode,
                                "sensor_profile": self.sensor.name,
                                "sensor_profile_version": self.sensor.version,
                                "sensor_maturity": self.sensor.maturity,
