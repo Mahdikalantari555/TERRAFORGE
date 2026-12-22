@@ -30,6 +30,11 @@ def validate_scene(scene: SyntheticScene):
         "surface_reflectance_bounds": bool(np.all((scene.surface_reflectance >= 0) &
                                                    (scene.surface_reflectance <= 1))),
         "valid_observations_finite": bool(valid is not None and np.isfinite(obs[valid]).all()),
+        "valid_observations_bounds": bool(
+            valid is not None
+            and np.isfinite(obs[valid]).all()
+            and np.all((obs[valid] >= 0) & (obs[valid] <= 1))
+        ),
         "cloud_observations_missing": bool(cloud is not None and np.isnan(obs[cloud]).all()),
         "mask_complement": bool(valid is not None and cloud is not None and np.array_equal(valid, ~cloud)),
         "known_land_cover_classes": bool(labels is not None and set(np.unique(labels)).issubset(CLASS_NAMES)),

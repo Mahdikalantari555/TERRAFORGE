@@ -86,14 +86,51 @@ class SpectralLibrary:
 
     @classmethod
     def procedural_reference(cls):
-        """Parameterized teaching priors, NOT measured spectra or a validated library."""
+        """Parameterized L0 teaching priors, NOT measured spectra or a validated library."""
         wl = np.arange(400.0, 2501.0, 5.0)
-        sigmoid = lambda x: 1.0 / (1.0 + np.exp(-x))
-        vegetation = 0.045 + 0.42 * sigmoid((wl - 715.0) / 22.0)
-        vegetation -= 0.025 * np.exp(-0.5 * ((wl - 675.0) / 18.0) ** 2)
-        vegetation *= (1.0 - 0.12 * np.exp(-0.5 * ((wl - 1450.0) / 90.0) ** 2))
-        dry = 0.12 + 0.00009 * (wl - 400.0) + 0.035 * np.exp(-0.5 * ((wl - 2100.0) / 250.0) ** 2)
-        soil = 0.10 + 0.00011 * (wl - 400.0)
+        sigmoid = lambda x: 1.0 / (1.0 + np.exp(-np.clip(x, -60.0, 60.0)))
+        # Green vegetation (L0 prior): blue ~0.04, green peak ~0.097, red trough ~0.031-0.037,
+        # crisp red-edge 700-740nm, NIR plateau ~0.43-0.44, water dips 1450/1940nm,
+        # SWIR1 ~0.23, SWIR2 ~0.12.
+        veg_base = (
+            0.036
+            + 0.062 * np.exp(-0.5 * ((wl - 555.0) / 28.0) ** 2)
+            - 0.010 * np.exp(-0.5 * ((wl - 672.0) / 18.0) ** 2)
+            + 0.405 * sigmoid((wl - 715.0) / 11.0)
+        )
+        swir_step = (
+            1.0
+            - 0.50 * sigmoid((wl - 1350.0) / 120.0)
+            - 0.25 * sigmoid((wl - 1880.0) / 120.0)
+        )
+        water_abs = (
+            1.0
+            - 0.05 * np.exp(-0.5 * ((wl - 975.0) / 30.0) ** 2)
+            - 0.09 * np.exp(-0.5 * ((wl - 1200.0) / 45.0) ** 2)
+            - 0.52 * np.exp(-0.5 * ((wl - 1450.0) / 60.0) ** 2)
+            - 0.70 * np.exp(-0.5 * ((wl - 1940.0) / 70.0) ** 2)
+        )
+        vegetation = veg_base * swir_step * water_abs
+        # Dry/senescent vegetation (NPV, L0 prior): gradual VIS/NIR slope, SWIR1 peak,
+        # distinct ligno-cellulose absorption near 2100nm (and weaker dip near 2300nm).
+        dry = (
+            0.090
+            + 0.25 * sigmoid((wl - 720.0) / 140.0)
+            + 0.08 * sigmoid((wl - 1350.0) / 180.0)
+            - 0.14 * sigmoid((wl - 2020.0) / 140.0)
+            - 0.08 * np.exp(-0.5 * ((wl - 1450.0) / 60.0) ** 2)
+            - 0.09 * np.exp(-0.5 * ((wl - 1940.0) / 65.0) ** 2)
+            - 0.13 * np.exp(-0.5 * ((wl - 2100.0) / 55.0) ** 2)
+            - 0.05 * np.exp(-0.5 * ((wl - 2300.0) / 45.0) ** 2)
+        )
+        # Bare soil (L0 prior): steady concave rise VIS->SWIR with weak clay/OH dip at 2205nm.
+        soil = (
+            0.065
+            + 0.30 * (1.0 - np.exp(-(wl - 400.0) / 950.0))
+            - 0.03 * np.exp(-0.5 * ((wl - 1410.0) / 35.0) ** 2)
+            - 0.04 * np.exp(-0.5 * ((wl - 1910.0) / 45.0) ** 2)
+            - 0.03 * np.exp(-0.5 * ((wl - 2205.0) / 35.0) ** 2)
+        )
         water = 0.025 * np.exp(-((wl - 500.0) / 260.0) ** 2) + 0.002
         built = 0.20 + 0.000025 * (wl - 400.0)
         asphalt = 0.055 + 0.000012 * (wl - 400.0)
@@ -101,41 +138,64 @@ class SpectralLibrary:
             "vegetation": vegetation, "dry_vegetation": dry, "bare_soil": soil,
             "water": water, "concrete": built, "asphalt": asphalt,
         }
-        return cls({name: SpectralCurve(name, wl, np.clip(values, 0, 0.95),
-                                         "TERRAFORGE procedural spectral prior v1",
+        return cls({name: SpectralCurve(name, wl, np.clip(values, 0.0, 0.95),
+                                         "TERRAFORGE procedural spectral prior v2 (L0)",
                                          "MIT code; generated parameters, not measured data", "L0")
                     for name, values in curves.items()})
 
 
 def sensor_profile_from_csv(path, *, name, version, source,
                              band_column="band", wavelength_column="wavelength_nm",
-                             response_column="response", maturity="L1", spatial_factor=1):
+                             response_column="response", maturity="L1", spatial_factor=1,
+                             resolution_column="spatial_resolution_m", base_resolution_m=10):
     grouped = {}
+    resolutions = {}
     with Path(path).open("r", newline="", encoding="utf-8-sig") as stream:
         reader = csv.DictReader(stream)
+        fieldnames = reader.fieldnames or []
         required = {band_column, wavelength_column, response_column}
-        if not required.issubset(reader.fieldnames or []):
+        if not required.issubset(fieldnames):
             raise ValueError(f"SRF CSV must contain columns {sorted(required)}")
+        has_resolution = resolution_column is not None and resolution_column in fieldnames
         for row in reader:
             band_name = row[band_column].strip()
             grouped.setdefault(band_name, []).append(
                 (float(row[wavelength_column]), float(row[response_column])))
+            if has_resolution:
+                raw_res = row.get(resolution_column)
+                if raw_res is not None and str(raw_res).strip() != "":
+                    parsed = float(raw_res)
+                    if not np.isfinite(parsed) or parsed <= 0 or not parsed.is_integer():
+                        raise ValueError(
+                            f"Band {band_name!r} has invalid {resolution_column!r}: {raw_res!r}"
+                        )
+                    res_int = int(parsed)
+                    prev = resolutions.get(band_name)
+                    if prev is not None and prev != res_int:
+                        raise ValueError(
+                            f"Band {band_name!r} has conflicting {resolution_column!r}: "
+                            f"{prev} vs {res_int}"
+                        )
+                    resolutions[band_name] = res_int
     bands = []
     for band_name, pairs in grouped.items():
         pairs.sort()
         wl, response = np.asarray(pairs, dtype=float).T
-        bands.append(SensorBand(band_name, wl, response))
+        bands.append(SensorBand(band_name, wl, response,
+                                spatial_resolution_m=resolutions.get(band_name, 10)))
     if not bands:
         raise ValueError("SRF CSV contains no bands")
     return SensorProfile(name, version, tuple(bands), maturity=maturity,
-                         source=source, spatial_factor=spatial_factor)
+                         source=source, spatial_factor=spatial_factor,
+                         base_resolution_m=base_resolution_m)
 
 
-def _gaussian_band(name, center_nm, fwhm_nm):
+def _gaussian_band(name, center_nm, fwhm_nm, spatial_resolution_m=10):
     wl = np.arange(max(350, center_nm - 3*fwhm_nm),
                    min(2501, center_nm + 3*fwhm_nm) + 1, 2.0)
     sigma = fwhm_nm / 2.354820045
-    return SensorBand(name, wl, np.exp(-0.5*((wl-center_nm)/sigma)**2))
+    return SensorBand(name, wl, np.exp(-0.5*((wl-center_nm)/sigma)**2),
+                      spatial_resolution_m=spatial_resolution_m)
 
 
 def generic_multispectral_profile():
@@ -168,6 +228,67 @@ _SENTINEL2_GSD = {
     "B06": 20, "B07": 20, "B08": 10, "B8A": 20, "B09": 60,
     "B10": 60, "B11": 20, "B12": 20,
 }
+# Nominal ESA Sentinel-2 MSI central wavelengths and bandwidths (FWHM, nm).
+_SENTINEL2_NOMINAL_SPEC = {
+    "B01": (443.0, 20.0),
+    "B02": (490.0, 65.0),
+    "B03": (560.0, 35.0),
+    "B04": (665.0, 30.0),
+    "B05": (705.0, 15.0),
+    "B06": (740.0, 15.0),
+    "B07": (783.0, 20.0),
+    "B08": (842.0, 115.0),
+    "B8A": (865.0, 20.0),
+    "B09": (945.0, 20.0),
+    "B10": (1375.0, 30.0),
+    "B11": (1610.0, 90.0),
+    "B12": (2190.0, 180.0),
+}
+
+
+def sentinel2_nominal_profile(*, version="nominal-l0", bands="all"):
+    """Zero-dependency L0 Gaussian approximation of the 13 Sentinel-2 MSI bands.
+
+    Uses nominal central wavelengths, FWHMs, and 10/20/60 m native GSDs.
+    This is an L0 nominal approximation and NOT an official flight SRF; use
+    ``sentinel2_profile_from_xlsx`` for official Copernicus average SRFs.
+    """
+    if bands == "all":
+        selected = _SENTINEL2_BANDS
+    elif isinstance(bands, str):
+        raise ValueError(
+            f"Unsupported bands selector {bands!r}; use 'all' or a sequence of "
+            f"band names from {_SENTINEL2_BANDS}"
+        )
+    else:
+        selected = tuple(bands)
+        if not selected:
+            raise ValueError("bands sequence must not be empty")
+        unknown = [b for b in selected if b not in _SENTINEL2_NOMINAL_SPEC]
+        if unknown:
+            raise ValueError(
+                f"Unknown Sentinel-2 band(s) {unknown}; valid bands: {_SENTINEL2_BANDS}"
+            )
+    sensor_bands = tuple(
+        _gaussian_band(
+            band_name,
+            _SENTINEL2_NOMINAL_SPEC[band_name][0],
+            _SENTINEL2_NOMINAL_SPEC[band_name][1],
+            spatial_resolution_m=_SENTINEL2_GSD[band_name],
+        )
+        for band_name in selected
+    )
+    return SensorProfile(
+        name="sentinel2_nominal_msi",
+        version=str(version),
+        bands=sensor_bands,
+        radiometric_quantity="surface_reflectance_or_toa_reflectance_by_pipeline",
+        maturity="L0 nominal Gaussian SRF approximation; NOT official flight SRF",
+        source=("Nominal Sentinel-2 MSI central wavelengths, FWHMs, and 10/20/60 m GSDs "
+                "(Gaussian approximation); not official flight SRFs or flight-calibrated"),
+        spatial_factor=1,
+        base_resolution_m=10,
+    )
 
 
 def sentinel2_profile_from_xlsx(path, *, spacecraft="S2A", version="5.0"):
@@ -187,28 +308,30 @@ def sentinel2_profile_from_xlsx(path, *, spacecraft="S2A", version="5.0"):
             "install terraforge-spatial[synth-sensor]."
         ) from exc
     workbook = load_workbook(path, read_only=True, data_only=True)
-    sheet_name = f"Spectral Responses ({spacecraft})"
-    if sheet_name not in workbook.sheetnames:
-        raise ValueError(f"Official SRF workbook is missing sheet {sheet_name!r}")
-    rows = workbook[sheet_name].iter_rows(values_only=True)
-    header = None
-    data_rows = []
-    required_columns = {"SR_WL"} | {f"{spacecraft}_SR_AV_{band}" for band in
-                                    ("B1", "B2", "B3", "B4", "B5", "B6", "B7",
-                                     "B8", "B8A", "B9", "B10", "B11", "B12")}
-    for row in rows:
-        values = list(row)
-        if header is None:
-            normalized = {str(value).strip(): i for i, value in enumerate(values)
-                          if value is not None}
-            if required_columns.issubset(normalized):
-                header = normalized
-            continue
-        wavelength = values[header["SR_WL"]] if header["SR_WL"] < len(values) else None
-        if wavelength is None:
-            continue
-        data_rows.append(values)
-    workbook.close()
+    try:
+        sheet_name = f"Spectral Responses ({spacecraft})"
+        if sheet_name not in workbook.sheetnames:
+            raise ValueError(f"Official SRF workbook is missing sheet {sheet_name!r}")
+        rows = workbook[sheet_name].iter_rows(values_only=True)
+        header = None
+        data_rows = []
+        required_columns = {"SR_WL"} | {f"{spacecraft}_SR_AV_{band}" for band in
+                                        ("B1", "B2", "B3", "B4", "B5", "B6", "B7",
+                                         "B8", "B8A", "B9", "B10", "B11", "B12")}
+        for row in rows:
+            values = list(row)
+            if header is None:
+                normalized = {str(value).strip(): i for i, value in enumerate(values)
+                              if value is not None}
+                if required_columns.issubset(normalized):
+                    header = normalized
+                continue
+            wavelength = values[header["SR_WL"]] if header["SR_WL"] < len(values) else None
+            if wavelength is None:
+                continue
+            data_rows.append(values)
+    finally:
+        workbook.close()
     if not data_rows:
         raise ValueError(f"No spectral response samples found in {sheet_name!r}")
     bands = []
