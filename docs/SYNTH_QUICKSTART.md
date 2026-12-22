@@ -29,10 +29,12 @@ series = engine.generate_time_series(
 )
 ```
 
-Generate class-balanced fine-tuning candidates:
+Generate class-balanced fine-tuning candidates, reload them, and create leakage-safe group splits:
 
 ```python
-from terraforge.synth import generate_classification_augmentation, save_dataset
+from terraforge.synth import (
+    generate_classification_augmentation, load_dataset, save_dataset, split_dataset,
+)
 
 dataset = generate_classification_augmentation(
     samples_per_class=100,
@@ -41,6 +43,9 @@ dataset = generate_classification_augmentation(
     engine=engine,
 )
 save_dataset(dataset, "synthetic_training.npz")
+reloaded = load_dataset("synthetic_training.npz")
+splits = split_dataset(reloaded, train_fraction=0.7, val_fraction=0.15, seed=0)
+# splits["train"], splits["val"], splits["test"] have disjoint group_ids.
 # dataset.images: N x H x W x B
 # dataset.labels: center-pixel class
 # dataset.semantic_masks: per-pixel class truth
@@ -49,6 +54,42 @@ save_dataset(dataset, "synthetic_training.npz")
 # Optional PyTorch bridge (PyTorch is not a core dependency):
 torch_dataset = dataset.to_torch_dataset(include_masks=True)
 # each item: image [B,H,W], class_label, valid_mask, semantic_mask
+```
+
+Optionally export a `SyntheticScene` observation cube to a multi-band `float32` GeoTIFF (requires the optional `geo` extra / `rasterio`):
+
+```python
+from terraforge.synth import export_geotiff
+
+export_geotiff(scene, "synthetic_scene.tif", crs="EPSG:32610", origin=(0.0, 0.0))
+```
+
+Generate a classification augmentation dataset from the CLI:
+
+```bash
+terraforge synth-augment \
+  --sensor sentinel2-nominal \
+  --model reference \
+  --samples-per-class 50 \
+  --patch-size 32 \
+  --noise-std 0.003 \
+  --cloud-probability 0.02 \
+  --solar-zenith 30.0 \
+  --day-of-year 180 \
+  --world-mode parcels \
+  --seed 2026 \
+  --output synthetic_training.npz
+```
+
+Supported `--sensor` choices are `generic`, `sentinel2-nominal`, `csv`, and `s2-xlsx` (with `--srf-path` and `--spacecraft S2A|S2B|S2C` for external SRFs). Pass `--world-mode parcels` for rectangular rotated/axis-aligned parcel mosaics (default `voronoi`) and `--model prosail-lut --lut-samples 64` to build a PyProSAIL LUT surrogate when `synth-physics` is installed.
+
+To benchmark synthetic data against a local real scene NPZ (e.g. exported via `GeoDataEngine`, with zero downloads inside TERRAFORGE), run:
+
+```bash
+python examples/evaluate_synth_vs_real.py \
+  --real-npz path/to/real_s2_chip.npz \
+  --sensor sentinel2-nominal \
+  --model reference
 ```
 
 Run the scene engine with the PROSAIL canopy adapter (optional dependency):
@@ -102,7 +143,18 @@ library = SpectralLibrary.from_csv(
 The built-in spectra and generic sensor are demonstration priors only. For scientific use, supply measured spectra and the official SRF of the sensor being studied. See [scientific foundations](SYNTH_SCIENTIFIC_FOUNDATIONS.md).
 
 
-## Sentinel-2 MSI profile (official SRFs)
+## Sentinel-2 MSI profile (nominal and official SRFs)
+
+For zero-dependency prototyping, use `sentinel2_nominal_profile()` (L0 Gaussian
+approximation of the 13 MSI bands with 10/20/60 m native GSDs — **not** an
+official flight SRF):
+
+```python
+from terraforge.synth import SynthEngine, sentinel2_nominal_profile
+
+sensor = sentinel2_nominal_profile()  # or bands=["B02", "B03", "B04", "B08"]
+scene = SynthEngine(sensor=sensor).generate_scene(size=64, seed=7)
+```
 
 Download the official Copernicus MSI SRF workbook (version 5.0) from the
 [SentiWiki S2 document library](https://sentiwiki.copernicus.eu/web/s2-documents)
@@ -135,3 +187,6 @@ resampled to the common 10 m grid. This represents nominal native GSD, not the
 measured band-specific PSF/MTF or the complete L1C resampling chain. The output
 is a research observation simulation, not an ESA Level-1C/Level-2A product.
 The atmospheric path remains the explicitly marked simplified L0 model.
+
+External real satellite downloads and imagery ingestion belong in `GeoDataEngine`;
+TERRAFORGE remains data-independent and offline.

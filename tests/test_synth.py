@@ -3,12 +3,13 @@ import numpy as np
 import pytest
 
 from terraforge.synth import (
-    LUTCanopy, ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary, build_lookup_table,
-    generate_classification_augmentation, generic_multispectral_profile,
-    save_dataset, sensor_profile_from_csv, sentinel2_profile_from_xlsx,
+    LUTCanopy, ProSAILCanopy, SensorBand, SensorProfile, SpectralCurve, SpectralLibrary,
+    SyntheticScene, build_lookup_table, generate_classification_augmentation,
+    generic_multispectral_profile, load_dataset, save_dataset, sensor_profile_from_csv,
+    sentinel2_nominal_profile, sentinel2_profile_from_xlsx, split_dataset,
     SynthEngine, validate_scene,
 )
-from terraforge.synth.physics import CanopyParameters, ReferenceCanopy
+from terraforge.synth.physics import CanopyParameters, ReferenceCanopy, SpectralLUT
 
 
 def test_scene_is_reproducible_and_truth_is_independent_of_sensor_noise():
@@ -265,3 +266,315 @@ def test_sentinel2_profile_scene_outputs_all_bands_on_10m_grid(tmp_path):
     assert scene.metadata["band_native_resolution_m"]["B04"] == 10
     assert scene.metadata["band_native_resolution_m"]["B12"] == 20
     assert validate_scene(scene).passed
+
+
+def test_procedural_l0_vegetation_and_dry_vs_soil_spectra():
+    lib = SpectralLibrary.procedural_reference()
+    veg = lib["vegetation"]
+    blue, green, red, nir, swir1, swir2 = veg.resample([490, 560, 665, 842, 1610, 2190])
+    assert green > red
+    assert green > blue
+    assert swir2 < swir1 < nir
+
+    dry = lib["dry_vegetation"]
+    soil = lib["bare_soil"]
+    dry_pts = dry.resample([842, 1610, 2100, 2190])
+    soil_pts = soil.resample([842, 1610, 2100, 2190])
+    assert not np.allclose(dry_pts, soil_pts, atol=0.02)
+    # Lignocellulose absorption near 2100 nm produces a stronger dip in dry veg than bare soil.
+    assert (dry_pts[1] - dry_pts[2]) > (soil_pts[1] - soil_pts[2])
+
+
+def test_sentinel2_nominal_profile_and_subset_validation():
+    profile = sentinel2_nominal_profile()
+    assert profile.name == "sentinel2_nominal_msi"
+    assert profile.maturity.startswith("L0 nominal")
+    assert len(profile.bands) == 13
+    assert profile.base_resolution_m == 10
+    assert {b.spatial_resolution_m for b in profile.bands} == {10, 20, 60}
+    subset = sentinel2_nominal_profile(bands=["B02", "B03", "B04", "B08"])
+    assert [b.name for b in subset.bands] == ["B02", "B03", "B04", "B08"]
+    with pytest.raises(ValueError):
+        sentinel2_nominal_profile(bands=["B99"])
+    with pytest.raises(ValueError):
+        sentinel2_nominal_profile(bands=[])
+
+
+def test_srf_csv_spatial_resolution_parsing_and_validation(tmp_path):
+    good = tmp_path / "srf_res.csv"
+    good.write_text(
+        "band,wavelength_nm,response,spatial_resolution_m\n"
+        "B01,433,0.1,60\nB01,443,1.0,60\nB01,453,0.1,60\n"
+        "B04,650,0.1,10\nB04,665,1.0,10\nB04,680,0.1,10\n",
+        encoding="utf-8",
+    )
+    profile = sensor_profile_from_csv(good, name="res_test", version="1", source="fixture")
+    assert {b.name: b.spatial_resolution_m for b in profile.bands} == {"B01": 60, "B04": 10}
+
+    bad_conflict = tmp_path / "srf_conflict.csv"
+    bad_conflict.write_text(
+        "band,wavelength_nm,response,spatial_resolution_m\n"
+        "B01,433,0.5,60\nB01,443,1.0,20\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        sensor_profile_from_csv(bad_conflict, name="bad", version="1", source="fixture")
+
+    bad_val = tmp_path / "srf_bad_res.csv"
+    bad_val.write_text(
+        "band,wavelength_nm,response,spatial_resolution_m\n"
+        "B01,433,0.5,12.5\nB01,443,1.0,12.5\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        sensor_profile_from_csv(bad_val, name="bad", version="1", source="fixture")
+
+
+def test_spectral_lut_validates_wavelengths():
+    params = {"lai": np.array([1.0, 2.0])}
+    spectra = np.full((2, 3), 0.2, dtype=np.float32)
+    with pytest.raises(ValueError):
+        SpectralLUT(params, spectra, np.array([400.0, 500.0]), "m", "1", "L0", 0)
+    with pytest.raises(ValueError):
+        SpectralLUT(params, spectra, np.array([400.0, 500.0, 500.0]), "m", "1", "L0", 0)
+    with pytest.raises(ValueError):
+        SpectralLUT(params, spectra, np.array([400.0, np.nan, 600.0]), "m", "1", "L0", 0)
+
+
+def test_lut_canopy_simulate_batch_forwards_solar_zenith_and_rejects_unknown_kwargs():
+    wl = np.array([400.0, 600.0, 800.0])
+    params = {
+        "lai": np.array([2.0, 2.0]),
+        "cab": np.array([40.0, 40.0]),
+        "soil_brightness": np.array([1.0, 1.0]),
+        "soil_moisture": np.array([0.3, 0.3]),
+        "solar_zenith": np.array([10.0, 70.0]),
+    }
+    spectra = np.array([[0.1, 0.2, 0.3], [0.4, 0.5, 0.6]], dtype=np.float32)
+    lut = SpectralLUT(params, spectra, wl, "fake", "1", "L0", 0)
+    model = LUTCanopy(lut, neighbors=1)
+    low = model.simulate_batch([2.0], [40.0], [1.0], wl, soil_moisture=[0.3], solar_zenith=[10.0])
+    high = model.simulate_batch([2.0], [40.0], [1.0], wl, soil_moisture=[0.3], solar_zenith=[70.0])
+    np.testing.assert_allclose(low[0], spectra[0], atol=1e-6)
+    np.testing.assert_allclose(high[0], spectra[1], atol=1e-6)
+    with pytest.raises(TypeError):
+        model.simulate_batch([2.0], [40.0], [1.0], wl, unknown_param=1.0)
+
+
+def test_synthetic_scene_validates_wavelengths_and_surface_finite():
+    base = SynthEngine(cloud_probability=0.0).generate_scene(size=12, seed=5)
+    with pytest.raises(ValueError):
+        SyntheticScene(base.observation, base.surface_reflectance, base.truth,
+                       base.quality, base.wavelengths_nm[:2], base.band_names, base.metadata)
+    bad_wl = base.wavelengths_nm.copy()
+    bad_wl[0] = np.nan
+    with pytest.raises(ValueError):
+        SyntheticScene(base.observation, base.surface_reflectance, base.truth,
+                       base.quality, bad_wl, base.band_names, base.metadata)
+    bad_sr = base.surface_reflectance.copy()
+    bad_sr[0, 0, 0] = np.nan
+    with pytest.raises(ValueError):
+        SyntheticScene(base.observation, bad_sr, base.truth,
+                       base.quality, base.wavelengths_nm, base.band_names, base.metadata)
+
+
+@pytest.mark.parametrize("bad_value", [999.0, -0.05])
+def test_validate_scene_rejects_out_of_range_observations(bad_value):
+    base = SynthEngine(cloud_probability=0.0).generate_scene(size=12, seed=5)
+    obs = base.observation.copy()
+    obs[0, 0, 0] = bad_value
+    bad_scene = SyntheticScene(obs, base.surface_reflectance, base.truth,
+                               base.quality, base.wavelengths_nm, base.band_names, base.metadata)
+    report = validate_scene(bad_scene)
+    assert not report.passed
+    assert report.checks["valid_observations_bounds"] is False
+
+
+def test_bare_soil_reflectance_coupled_to_soil_brightness_and_moisture():
+    scene = SynthEngine(cloud_probability=0.0, noise_std=0.0).generate_scene(size=48, seed=19)
+    soil = scene.truth["land_cover"] == 2
+    # Exclude 1-pixel class boundaries affected by the 3x3 PSF blur.
+    interior = np.zeros_like(soil)
+    interior[1:-1, 1:-1] = (
+        soil[1:-1, 1:-1]
+        & soil[:-2, 1:-1] & soil[2:, 1:-1]
+        & soil[1:-1, :-2] & soil[1:-1, 2:]
+        & soil[:-2, :-2] & soil[:-2, 2:]
+        & soil[2:, :-2] & soil[2:, 2:]
+    )
+    assert interior.sum() > 20
+    sb = scene.truth["soil_brightness"][interior]
+    sm = scene.truth["soil_moisture"][interior]
+    assert np.std(sb) > 0.05
+    assert np.std(sm) > 0.05
+    from terraforge.synth.pipeline import _blur
+    sb_blurred = _blur(scene.truth["soil_brightness"][..., None])[..., 0][interior]
+    sm_blurred = _blur(scene.truth["soil_moisture"][..., None])[..., 0][interior]
+    mean_refl = scene.surface_reflectance[interior].mean(axis=1)
+    assert np.corrcoef(sb_blurred, mean_refl)[0, 1] > 0.85
+    assert np.corrcoef(sm_blurred, mean_refl)[0, 1] < -0.3
+
+
+def test_generate_time_series_varies_atmosphere_and_rejects_duplicates():
+    engine = SynthEngine(noise_std=0.0, cloud_probability=0.0, atmosphere_transmittance=0.95)
+    s1, s2 = engine.generate_time_series(acquisition_days=[100, 101], size=32, seed=12)
+    built = s1.truth["land_cover"] == 3
+    assert built.any()
+    assert not np.allclose(s1.observation[built], s2.observation[built])
+    with pytest.raises(ValueError):
+        engine.generate_time_series(acquisition_days=[100, 100], size=16, seed=12)
+
+
+@pytest.mark.parametrize("prob", [0.02, 0.2])
+def test_smooth_cloud_mask_matches_requested_fraction(prob):
+    from terraforge.synth.pipeline import _smooth_cloud_mask
+    rng = np.random.default_rng(123)
+    mask = _smooth_cloud_mask(rng, (32, 32), prob)
+    assert mask.shape == (32, 32)
+    assert mask.dtype == bool
+    assert abs(float(mask.mean()) - prob) <= 0.02
+
+
+def test_integrate_cube_handles_narrow_sub_5nm_band():
+    from terraforge.synth.pipeline import _integrate_cube
+    wl = np.arange(400.0, 2501.0, 5.0)
+    cube = np.full((4, 4, wl.size), 0.35, dtype=np.float32)
+    narrow = SensorBand("narrow_662", np.array([661.0, 662.0, 663.0]), np.array([0.0, 1.0, 0.0]))
+    sensor = SensorProfile("narrow_test", "1.0", (narrow,), maturity="L0", source="test")
+    integrated = _integrate_cube(cube, wl, sensor)
+    assert integrated.shape == (4, 4, 1)
+    np.testing.assert_allclose(integrated, 0.35, atol=1e-6)
+
+
+def test_load_dataset_round_trip_and_split_dataset_disjoint_groups(tmp_path):
+    ds = generate_classification_augmentation(
+        samples_per_class=4, patch_size=8, seed=31,
+        engine=SynthEngine(cloud_probability=0.05),
+    )
+    path = save_dataset(ds, tmp_path / "roundtrip.npz")
+    loaded = load_dataset(path)
+    np.testing.assert_array_equal(loaded.images, ds.images)
+    np.testing.assert_array_equal(loaded.labels, ds.labels)
+    np.testing.assert_array_equal(loaded.semantic_masks, ds.semantic_masks)
+    np.testing.assert_array_equal(loaded.valid_masks, ds.valid_masks)
+    np.testing.assert_array_equal(loaded.group_ids, ds.group_ids)
+    np.testing.assert_array_equal(loaded.sample_seeds, ds.sample_seeds)
+    assert loaded.band_names == ds.band_names
+    assert loaded.metadata == json.loads(json.dumps(ds.metadata, sort_keys=True))
+
+    splits_a = split_dataset(loaded, train_fraction=0.6, val_fraction=0.2, seed=7)
+    splits_b = split_dataset(loaded, train_fraction=0.6, val_fraction=0.2, seed=7)
+    g_train = set(splits_a["train"].group_ids.tolist())
+    g_val = set(splits_a["val"].group_ids.tolist())
+    g_test = set(splits_a["test"].group_ids.tolist())
+    assert g_train and g_val and g_test
+    assert g_train.isdisjoint(g_val)
+    assert g_train.isdisjoint(g_test)
+    assert g_val.isdisjoint(g_test)
+    assert (g_train | g_val | g_test) == set(loaded.group_ids.tolist())
+    np.testing.assert_array_equal(splits_a["train"].group_ids, splits_b["train"].group_ids)
+
+
+def test_cli_synth_augment_sentinel2_nominal(tmp_path, monkeypatch, capsys):
+    from terraforge import cli
+    out_file = tmp_path / "s2_nominal.npz"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "terraforge", "synth-augment",
+            "--sensor", "sentinel2-nominal",
+            "--samples-per-class", "1",
+            "--patch-size", "8",
+            "--seed", "99",
+            "--output", str(out_file),
+        ],
+    )
+    cli.main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["sensor_profile"] == "sentinel2_nominal_msi"
+    assert len(payload["bands"]) == 13
+    assert payload["images"] == [5, 8, 8, 13]
+    loaded = load_dataset(out_file)
+    assert loaded.images.shape == (5, 8, 8, 13)
+    assert len(loaded.band_names) == 13
+
+
+def test_procedural_l0_water_concrete_and_bare_soil_priors():
+    lib = SpectralLibrary.procedural_reference()
+    water = lib["water"]
+    w_blue, w_green, w_red, w_nir, w_swir1, w_swir2 = water.resample(
+        [490, 560, 665, 842, 1610, 2190]
+    )
+    ndvi = (w_nir - w_red) / (w_nir + w_red)
+    ndwi = (w_green - w_nir) / (w_green + w_nir)
+    assert 0.025 <= w_blue <= 0.04
+    assert 0.035 <= w_green <= 0.05
+    assert 0.015 <= w_red <= 0.03
+    assert w_nir < 0.012
+    assert w_swir1 < 0.006 and w_swir2 < 0.006
+    assert ndvi < -0.25
+    assert ndwi > 0.25
+
+    concrete = lib["concrete"]
+    c_vals = concrete.resample([490, 560, 665, 842, 1610, 2190])
+    assert np.all((c_vals >= 0.24) & (c_vals <= 0.32))
+    assert np.all(np.diff(c_vals) >= 0)
+
+    soil = lib["bare_soil"]
+    s_blue, s_green, s_red, s_nir, s_swir1, s_2160, s_2205, s_2400 = soil.resample(
+        [490, 560, 665, 842, 1610, 2160, 2205, 2400]
+    )
+    assert 0.15 <= s_blue < s_green < s_red < s_nir < s_swir1 <= 0.33
+    assert s_2205 < s_2160
+    assert s_2400 < s_swir1
+    assert soil.source.endswith("v3 (L0)")
+
+
+def test_classification_dataset_metadata_includes_spatial_resolutions():
+    sensor = sentinel2_nominal_profile()
+    ds = generate_classification_augmentation(
+        samples_per_class=1,
+        patch_size=8,
+        seed=17,
+        engine=SynthEngine(sensor=sensor, cloud_probability=0.0),
+    )
+    assert ds.metadata["base_resolution_m"] == 10
+    res_map = ds.metadata["band_native_resolution_m"]
+    assert res_map["B01"] == 60
+    assert res_map["B04"] == 10
+    assert res_map["B12"] == 20
+    assert set(res_map.keys()) == set(ds.band_names)
+
+
+def test_parcel_world_mode_is_deterministic_and_preserves_center_class():
+    eng = SynthEngine(world_mode="parcels", cloud_probability=0.0)
+    a = eng.generate_scene(size=64, seed=19, center_class=2)
+    b = eng.generate_scene(size=64, seed=19, center_class=2)
+    np.testing.assert_array_equal(a.truth["land_cover"], b.truth["land_cover"])
+    np.testing.assert_array_equal(a.observation, b.observation)
+    assert a.metadata["world_mode"] == "parcels"
+    assert a.truth["land_cover"][32, 32] == 2
+    assert validate_scene(a).passed
+    with pytest.raises(ValueError):
+        SynthEngine(world_mode="invalid")
+
+
+def test_cli_synth_augment_world_mode_parcels(tmp_path, monkeypatch, capsys):
+    from terraforge import cli
+    out_file = tmp_path / "parcels.npz"
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "terraforge", "synth-augment",
+            "--sensor", "sentinel2-nominal",
+            "--world-mode", "parcels",
+            "--samples-per-class", "1",
+            "--patch-size", "16",
+            "--seed", "12",
+            "--output", str(out_file),
+        ],
+    )
+    cli.main()
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["world_mode"] == "parcels"
+    assert payload["images"] == [5, 16, 16, 13]

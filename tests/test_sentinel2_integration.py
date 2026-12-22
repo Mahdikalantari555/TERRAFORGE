@@ -14,6 +14,7 @@ from terraforge.synth import (
     sentinel2_profile_from_xlsx, validate_scene, generate_classification_augmentation,
 )
 from terraforge.synth.physics import CanopyParameters
+from terraforge.synth.spectral import _trapezoid
 
 
 def _official_srf_path():
@@ -58,7 +59,7 @@ def test_official_copernicus_s2a_s2b_s2c_v5_srf_centres_and_native_gsd():
         assert len(profile.bands) == 13
         assert profile.maturity.startswith("L1 official average SRF")
         for band in profile.bands:
-            centre = np.trapz(band.wavelengths_nm * band.response, band.wavelengths_nm) / np.trapz(
+            centre = _trapezoid(band.wavelengths_nm * band.response, band.wavelengths_nm) / _trapezoid(
                 band.response, band.wavelengths_nm
             )
             low, high = expected[band.name]

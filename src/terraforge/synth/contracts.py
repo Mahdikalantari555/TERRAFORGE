@@ -67,6 +67,13 @@ class SyntheticScene:
             raise ValueError("Observation and surface reflectance must be aligned HxWxB arrays")
         if self.observation.shape[-1] != len(self.band_names):
             raise ValueError("Band metadata does not match observation channels")
+        self.wavelengths_nm = np.asarray(self.wavelengths_nm, dtype=np.float64)
+        if self.wavelengths_nm.ndim != 1 or self.wavelengths_nm.size != len(self.band_names):
+            raise ValueError("wavelengths_nm must be a 1-D array matching band_names length")
+        if not np.all(np.isfinite(self.wavelengths_nm)):
+            raise ValueError("wavelengths_nm must be finite")
+        if not np.all(np.isfinite(self.surface_reflectance)):
+            raise ValueError("surface_reflectance must be finite")
         for key, value in self.truth.items():
             arr = np.asarray(value)
             if arr.shape != self.observation.shape[:2]:
