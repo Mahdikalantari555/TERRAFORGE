@@ -1,5 +1,6 @@
 """End-to-end deterministic world -> physics -> sensor workflow."""
 from dataclasses import dataclass
+import inspect
 import numpy as np
 from .contracts import SyntheticScene, SensorProfile
 from .physics import CanopyParameters, ReferenceCanopy
@@ -9,18 +10,33 @@ CLASS_NAMES = {0: "water", 1: "vegetation", 2: "bare_soil",
                3: "built_up", 4: "dry_vegetation"}
 MATERIAL_BY_CLASS = {0: "water", 1: "vegetation", 2: "bare_soil",
                      3: "concrete", 4: "dry_vegetation"}
+_SOIL_PROPERTY_CLASSES = (1, 2)
 
 
 def _smooth_cloud_mask(rng, shape, probability):
     h, w = shape
     if probability <= 0:
         return np.zeros(shape, dtype=bool)
-    gh, gw = max(2, (h+7)//8), max(2, (w+7)//8)
+    if probability >= 1:
+        return np.ones(shape, dtype=bool)
+    gh, gw = max(2, (h + 7) // 8), max(2, (w + 7) // 8)
     coarse = rng.random((gh, gw))
-    rows = np.minimum(np.arange(h)*gh//h, gh-1)
-    cols = np.minimum(np.arange(w)*gw//w, gw-1)
-    field = coarse[rows[:, None], cols[None, :]]
-    return field >= np.quantile(field, 1.0-probability)
+    y_src = np.linspace(0, gh - 1, h)
+    x_src = np.linspace(0, gw - 1, w)
+    y0 = np.floor(y_src).astype(int)
+    x0 = np.floor(x_src).astype(int)
+    y1 = np.minimum(y0 + 1, gh - 1)
+    x1 = np.minimum(x0 + 1, gw - 1)
+    wy = (y_src - y0)[:, None]
+    wx = (x_src - x0)[None, :]
+    field = (
+        (1.0 - wy) * (1.0 - wx) * coarse[y0[:, None], x0[None, :]]
+        + (1.0 - wy) * wx * coarse[y0[:, None], x1[None, :]]
+        + wy * (1.0 - wx) * coarse[y1[:, None], x0[None, :]]
+        + wy * wx * coarse[y1[:, None], x1[None, :]]
+    )
+    field = field + rng.random(shape) * 1e-6
+    return field >= np.quantile(field, 1.0 - probability)
 
 
 def _spatially_coherent_labels(rng, size, center_class=None, center_block=1):
@@ -57,20 +73,45 @@ def _terrain(rng, size):
 
 def _integrate_cube(cube, wavelengths_nm, sensor):
     wavelengths_nm = np.asarray(wavelengths_nm, dtype=float)
-    # Trapezoidal quadrature weights, including half-weights at both endpoints.
-    quadrature = np.zeros_like(wavelengths_nm)
-    intervals = np.diff(wavelengths_nm)
-    quadrature[:-1] += intervals / 2.0
-    quadrature[1:] += intervals / 2.0
+    wl_min, wl_max = float(wavelengths_nm[0]), float(wavelengths_nm[-1])
     output = []
     for band in sensor.bands:
-        response = np.interp(wavelengths_nm, band.wavelengths_nm, band.response,
-                             left=0.0, right=0.0)
-        weights = response * quadrature
-        total = weights.sum()
+        b_wl = band.wavelengths_nm
+        if b_wl[-1] < wl_min or b_wl[0] > wl_max:
+            raise ValueError(f"Sensor band {band.name!r} does not overlap model wavelengths")
+        overlap_lo = max(wl_min, float(b_wl[0]))
+        overlap_hi = min(wl_max, float(b_wl[-1]))
+        model_in_band = wavelengths_nm[(wavelengths_nm >= overlap_lo) & (wavelengths_nm <= overlap_hi)]
+        band_in_model = b_wl[(b_wl >= overlap_lo) & (b_wl <= overlap_hi)]
+        support = np.union1d(model_in_band, band_in_model)
+        if support.size < 2:
+            pt = float(support[0])
+            rsp = float(np.interp(pt, b_wl, band.response, left=0.0, right=0.0))
+            if rsp <= 0:
+                raise ValueError(f"Sensor band {band.name!r} does not overlap model wavelengths")
+            idx_r = int(np.clip(np.searchsorted(wavelengths_nm, pt, side="left"), 1, wavelengths_nm.size - 1))
+            idx_l = idx_r - 1
+            alpha = (pt - wavelengths_nm[idx_l]) / (wavelengths_nm[idx_r] - wavelengths_nm[idx_l])
+            output.append((1.0 - alpha) * cube[..., idx_l] + alpha * cube[..., idx_r])
+            continue
+        response = np.interp(support, b_wl, band.response, left=0.0, right=0.0)
+        quadrature = np.zeros_like(support)
+        intervals = np.diff(support)
+        quadrature[:-1] += intervals / 2.0
+        quadrature[1:] += intervals / 2.0
+        weights_on_support = response * quadrature
+        total = weights_on_support.sum()
         if total <= 0:
             raise ValueError(f"Sensor band {band.name!r} does not overlap model wavelengths")
-        output.append(np.tensordot(cube, weights/total, axes=([-1], [0])))
+        weights_on_support /= total
+        # Project piecewise-linear weights back onto the model wavelength grid.
+        idx_r = np.clip(np.searchsorted(wavelengths_nm, support, side="left"), 1, wavelengths_nm.size - 1)
+        idx_l = idx_r - 1
+        alpha = (support - wavelengths_nm[idx_l]) / (wavelengths_nm[idx_r] - wavelengths_nm[idx_l])
+        grid_weights = np.zeros_like(wavelengths_nm)
+        np.add.at(grid_weights, idx_l, weights_on_support * (1.0 - alpha))
+        np.add.at(grid_weights, idx_r, weights_on_support * alpha)
+        output.append(np.tensordot(cube, grid_weights, axes=([-1], [0])))
     return np.stack(output, axis=-1)
 
 
@@ -102,14 +143,29 @@ def _block_mean(array, factor):
 
 def _block_mode(array, factor):
     h, w = array.shape
-    h2, w2 = h//factor, w//factor
-    blocks = array[:h2*factor, :w2*factor].reshape(h2, factor, w2, factor)
-    result = np.empty((h2, w2), dtype=array.dtype)
-    for y in range(h2):
-        for x in range(w2):
-            values, counts = np.unique(blocks[y, :, x, :], return_counts=True)
-            result[y, x] = values[np.argmax(counts)]
-    return result
+    h2, w2 = h // factor, w // factor
+    blocks = array[:h2 * factor, :w2 * factor].reshape(h2, factor, w2, factor)
+    flat = blocks.transpose(0, 2, 1, 3).reshape(h2 * w2, factor * factor)
+    unique_vals = np.unique(flat)
+    if unique_vals.size == 1:
+        return np.full((h2, w2), unique_vals[0], dtype=array.dtype)
+    if unique_vals.size <= 64:
+        counts = np.stack([(flat == val).sum(axis=1) for val in unique_vals], axis=1)
+        return unique_vals[np.argmax(counts, axis=1)].reshape(h2, w2).astype(array.dtype, copy=False)
+    sorted_flat = np.sort(flat, axis=1)
+    m, k = sorted_flat.shape
+    is_start = np.ones((m, k), dtype=bool)
+    is_start[:, 1:] = sorted_flat[:, 1:] != sorted_flat[:, :-1]
+    row_idx, col_idx = np.nonzero(is_start)
+    next_col = np.empty_like(col_idx)
+    same_row = np.zeros(col_idx.size, dtype=bool)
+    same_row[:-1] = row_idx[:-1] == row_idx[1:]
+    next_col[:-1] = np.where(same_row[:-1], col_idx[1:], k)
+    next_col[-1] = k
+    counts_2d = np.zeros((m, k), dtype=np.int32)
+    counts_2d[row_idx, col_idx] = next_col - col_idx
+    best_col = np.argmax(counts_2d, axis=1)
+    return sorted_flat[np.arange(m), best_col].reshape(h2, w2).astype(array.dtype, copy=False)
 
 
 def _blur(image):
@@ -132,6 +188,7 @@ class SynthEngine:
     cloud_probability: float = 0.02
     atmosphere_transmittance: float = 0.96
     path_reflectance: float = 0.008
+    solar_zenith: float = 30.0
 
     def __post_init__(self):
         self.library = self.library or SpectralLibrary.procedural_reference()
@@ -141,6 +198,15 @@ class SynthEngine:
             raise ValueError("Invalid sensor noise/cloud probability")
         if not 0 < self.atmosphere_transmittance <= 1 or not 0 <= self.path_reflectance <= 1:
             raise ValueError("Invalid simplified atmospheric parameters")
+        if not np.isfinite(self.solar_zenith) or not 0 <= self.solar_zenith <= 80:
+            raise ValueError("solar_zenith must be in [0, 80] degrees")
+
+    def _simulate_batch_supports_solar_zenith(self):
+        params = inspect.signature(self.canopy_model.simulate_batch).parameters
+        return (
+            "solar_zenith" in params
+            or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        )
 
     def generate_scene(self, *, size=64, seed=0, center_class=None, day_of_year=180):
         if size < 8:
@@ -150,7 +216,8 @@ class SynthEngine:
         if center_class is not None and int(center_class) not in CLASS_NAMES:
             raise ValueError(f"center_class must be one of {sorted(CLASS_NAMES)}")
         streams = np.random.SeedSequence(seed).spawn(5)
-        world_rng, state_rng, atmosphere_rng = [np.random.default_rng(s) for s in streams[:3]]
+        world_rng, state_rng = [np.random.default_rng(s) for s in streams[:2]]
+        atmosphere_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 3]))
         noise_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 4]))
         cloud_rng = np.random.default_rng(np.random.SeedSequence([seed, int(day_of_year), 5]))
         labels = _spatially_coherent_labels(
@@ -169,10 +236,11 @@ class SynthEngine:
             if not count:
                 continue
             brightness = state_rng.uniform(.88, 1.12, count)
-            soil_b = state_rng.uniform(.65, 1.45, count)
-            soil_m = state_rng.uniform(.05, .95, count)
-            soil_brightness[mask] = soil_b
-            soil_moisture[mask] = soil_m
+            if class_id in _SOIL_PROPERTY_CLASSES:
+                soil_b = state_rng.uniform(.65, 1.45, count)
+                soil_m = state_rng.uniform(.05, .95, count)
+                soil_brightness[mask] = soil_b
+                soil_moisture[mask] = soil_m
             if class_id == 1:
                 lai_values = state_rng.uniform(.3, 6.5, count) * seasonal
                 cab_values = state_rng.uniform(20, 75, count)
@@ -180,8 +248,11 @@ class SynthEngine:
                 flat_cube = cube.reshape(-1, wl.size)
                 indices = np.flatnonzero(mask)
                 if hasattr(self.canopy_model, "simulate_batch"):
+                    batch_kwargs = {"soil_moisture": soil_m}
+                    if self._simulate_batch_supports_solar_zenith():
+                        batch_kwargs["solar_zenith"] = self.solar_zenith
                     spectra = self.canopy_model.simulate_batch(
-                        lai_values, cab_values, soil_b, wl, soil_moisture=soil_m)
+                        lai_values, cab_values, soil_b, wl, **batch_kwargs)
                     flat_cube[indices] = np.clip(spectra * brightness[:, None], 0, 1)
                 else:
                     for idx, lv, cv, sb, sm, br in zip(indices, lai_values,
@@ -190,14 +261,25 @@ class SynthEngine:
                             self.canopy_model.simulate(
                                 CanopyParameters(float(lv), cab=float(cv),
                                                  soil_brightness=float(sb),
-                                                 soil_moisture=float(sm)), wl) * br, 0, 1)
+                                                 soil_moisture=float(sm),
+                                                 solar_zenith=float(self.solar_zenith)), wl) * br, 0, 1)
+            elif class_id == 2:
+                soil_r = self.library[material].resample(wl)
+                wet_soil = self.library["water"].resample(wl)
+                soil_spectrum = (soil_r[None, :] * (1.0 - 0.35 * soil_m[:, None]) +
+                                 wet_soil[None, :] * (0.35 * soil_m[:, None]))
+                cube[mask] = np.clip(soil_spectrum * soil_b[:, None], 0, 0.95)
             else:
                 base = self.library[material].resample(wl)
                 cube[mask] = np.clip(base[None, :]*brightness[:, None], 0, 1)
         cube *= terrain_illumination[:, :, None]
         surface_bands = _integrate_cube(cube, wl, self.sensor)
-        trans = np.clip(atmosphere_rng.normal(self.atmosphere_transmittance, .008,
-                                              size=(size, size)), .85, 1.0)
+        if self.atmosphere_transmittance == 1.0:
+            trans = np.ones((size, size), dtype=float)
+        else:
+            lower_trans = min(0.85, max(0.01, self.atmosphere_transmittance - 0.05))
+            trans = np.clip(atmosphere_rng.normal(self.atmosphere_transmittance, .008,
+                                                  size=(size, size)), lower_trans, 1.0)
         toa_cube = np.clip(cube * trans[:, :, None] + self.path_reflectance, 0, 1)
         toa_bands = _integrate_cube(toa_cube, wl, self.sensor)
         surface_bands = _apply_band_spatial_support(surface_bands, self.sensor)
@@ -224,6 +306,7 @@ class SynthEngine:
                               tuple(b.name for b in self.sensor.bands),
                               {"generator": "terraforge.synth", "schema_version": "1.0",
                                "seed": int(seed), "day_of_year": int(day_of_year),
+                               "solar_zenith": float(self.solar_zenith),
                                "sensor_profile": self.sensor.name,
                                "sensor_profile_version": self.sensor.version,
                                "sensor_maturity": self.sensor.maturity,
@@ -244,12 +327,15 @@ class SynthEngine:
                                "noise_std": self.noise_std,
                                "cloud_probability": self.cloud_probability,
                                "class_names": CLASS_NAMES.copy(),
+                               "soil_property_active_classes": list(_SOIL_PROPERTY_CLASSES),
                                "seed_streams": ["world", "state", "atmosphere", "sensor_noise", "cloud"]})
 
     def generate_time_series(self, *, acquisition_days, size=64, seed=0):
         days = [int(day) for day in acquisition_days]
         if not days or any(day < 1 or day > 366 for day in days):
             raise ValueError("acquisition_days must be non-empty day-of-year values in [1, 366]")
+        if len(set(days)) != len(days):
+            raise ValueError("acquisition_days must not contain duplicates")
         if days != sorted(days):
             raise ValueError("acquisition_days must be sorted in ascending order")
         return [self.generate_scene(size=size, seed=seed, day_of_year=day) for day in days]
