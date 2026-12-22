@@ -20,7 +20,7 @@ def main():
     s.add_argument("--samples-per-class", type=int, default=50)
     s.add_argument("--patch-size", type=int, default=32)
     s.add_argument("--output", default="synthetic_training.npz")
-    s.add_argument("--sensor", choices=("generic", "csv", "s2-xlsx"), default="generic")
+    s.add_argument("--sensor", choices=("generic", "sentinel2-nominal", "csv", "s2-xlsx"), default="generic")
     s.add_argument("--srf-path", default=None, help="path to SRF CSV or official Sentinel-2 XLSX workbook")
     s.add_argument("--spacecraft", choices=("S2A", "S2B", "S2C"), default="S2A")
     s.add_argument("--model", choices=("reference", "prosail-lut"), default="reference")
@@ -43,10 +43,13 @@ def main():
         from terraforge.synth import (
             LUTCanopy, ProSAILCanopy, SynthEngine, build_lookup_table,
             generate_classification_augmentation, generic_multispectral_profile,
-            save_dataset, sensor_profile_from_csv, sentinel2_profile_from_xlsx,
+            save_dataset, sensor_profile_from_csv, sentinel2_nominal_profile,
+            sentinel2_profile_from_xlsx,
         )
         if a.sensor == "generic":
             sensor = generic_multispectral_profile()
+        elif a.sensor == "sentinel2-nominal":
+            sensor = sentinel2_nominal_profile()
         elif a.sensor == "csv":
             if not a.srf_path:
                 p.error("--srf-path is required when --sensor is csv")
